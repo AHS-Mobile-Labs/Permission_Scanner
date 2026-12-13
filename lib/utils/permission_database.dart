@@ -332,7 +332,7 @@ final Map<String, PermissionInfo> permissionDatabase = {
   ),
 };
 
-const List<String> dangerousPermissions = [
+const Set<String> dangerousPermissions = {
   'android.permission.CAMERA',
   'android.permission.RECORD_AUDIO',
   'android.permission.READ_CONTACTS',
@@ -366,7 +366,7 @@ const List<String> dangerousPermissions = [
   'android.permission.READ_CALENDAR',
   'android.permission.WRITE_CALENDAR',
   'android.permission.POST_NOTIFICATIONS',
-];
+};
 
 /// Developer-only permissions that are hidden by default
 const List<String> developerOnlyPermissions = [

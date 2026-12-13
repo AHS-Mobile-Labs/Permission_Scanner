@@ -8,29 +8,29 @@ class RiskBadge extends StatelessWidget {
 
   const RiskBadge({super.key, required this.riskLevel, this.compact = false});
 
-  Color get _color {
+  Color _color(AppPalette colors) {
     switch (riskLevel) {
       case RiskLevel.safe:
-        return AppColors.riskSafe;
+        return colors.riskSafe;
       case RiskLevel.medium:
-        return AppColors.riskMedium;
+        return colors.riskMedium;
       case RiskLevel.high:
-        return AppColors.riskDangerous;
+        return colors.riskDangerous;
       case RiskLevel.critical:
-        return AppColors.riskCritical;
+        return colors.riskCritical;
     }
   }
 
-  Color get _bgColor {
+  Color _bgColor(AppPalette colors) {
     switch (riskLevel) {
       case RiskLevel.safe:
-        return AppColors.riskSafeContainer;
+        return colors.riskSafeContainer;
       case RiskLevel.medium:
-        return AppColors.riskMediumContainer;
+        return colors.riskMediumContainer;
       case RiskLevel.high:
-        return AppColors.riskDangerousContainer;
+        return colors.riskDangerousContainer;
       case RiskLevel.critical:
-        return AppColors.riskCriticalContainer;
+        return colors.riskCriticalContainer;
     }
   }
 
@@ -62,19 +62,23 @@ class RiskBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final color = _color(colors);
+    final bgColor = _bgColor(colors);
+
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 6 : 8,
         vertical: compact ? 3 : 4,
       ),
       decoration: BoxDecoration(
-        color: _bgColor,
+        color: bgColor,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(_icon, size: compact ? 10 : 12, color: _color),
+          Icon(_icon, size: compact ? 10 : 12, color: color),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
@@ -82,7 +86,7 @@ class RiskBadge extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: _color,
+                color: color,
                 fontSize: compact ? 10 : 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.1,

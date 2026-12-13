@@ -22,6 +22,7 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final appsAsync = ref.watch(installedAppsProvider);
     final changesAsync = ref.watch(permissionChangeEventsProvider);
 
@@ -48,7 +49,7 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
           final groupedChanges = _groupChangesByDay(filteredChanges);
 
           return RefreshIndicator(
-            color: AppColors.primary,
+            color: colors.primary,
             onRefresh: () async {
               ref.invalidate(permissionChangeEventsProvider);
               await ref.read(installedAppsProvider.notifier).forceRefresh();
@@ -62,22 +63,43 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
                   const LinearProgressIndicator(minHeight: 3),
                 ],
                 const SizedBox(height: 16),
-                _usageOverview(apps),
+                _usageOverview(colors, apps),
                 const SizedBox(height: 16),
-                _activityBars(apps),
+                _activityBars(colors, apps),
                 const SizedBox(height: 16),
-                _permissionPressurePanel(apps),
+                _permissionPressurePanel(colors, apps),
                 const SizedBox(height: 16),
-                _filterBar(changes),
+                _filterBar(colors, changes),
                 const SizedBox(height: 12),
-                _changeTimeline(groupedChanges, filteredChanges.length),
+                _changeTimeline(colors, groupedChanges, filteredChanges.length),
               ],
             ),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) =>
-            Center(child: Text('Unable to load timeline: $error')),
+        error: (error, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Unable to load timeline: $error',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () {
+                    ref.invalidate(permissionChangeEventsProvider);
+                    ref.read(installedAppsProvider.notifier).forceRefresh();
+                  },
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -235,7 +257,7 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     );
   }
 
-  Widget _usageOverview(List<AppInfo> apps) {
+  Widget _usageOverview(AppPalette colors, List<AppInfo> apps) {
     final camera = _countApps(apps, 'android.permission.CAMERA');
     final mic = _countApps(apps, 'android.permission.RECORD_AUDIO');
     final location = apps.where(_hasLocationAccess).length;
@@ -243,35 +265,39 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
 
     return Row(
       children: [
-        Expanded(child: _stat('Camera', camera, Icons.photo_camera_rounded)),
+        Expanded(
+          child: _stat(colors, 'Camera', camera, Icons.photo_camera_rounded),
+        ),
         const SizedBox(width: 8),
-        Expanded(child: _stat('Mic', mic, Icons.mic_rounded)),
-        const SizedBox(width: 8),
-        Expanded(child: _stat('Location', location, Icons.location_on_rounded)),
+        Expanded(child: _stat(colors, 'Mic', mic, Icons.mic_rounded)),
         const SizedBox(width: 8),
         Expanded(
-          child: _stat('Background', background, Icons.autorenew_rounded),
+          child: _stat(colors, 'Location', location, Icons.location_on_rounded),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _stat(colors, 'Background', background, Icons.autorenew_rounded),
         ),
       ],
     );
   }
 
-  Widget _stat(String label, int value, IconData icon) {
+  Widget _stat(AppPalette colors, String label, int value, IconData icon) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
       child: Column(
         children: [
-          Icon(icon, color: AppColors.primary, size: 20),
+          Icon(icon, color: colors.primary, size: 20),
           const SizedBox(height: 8),
           Text(
             '$value',
-            style: const TextStyle(
-              color: AppColors.textDark,
+            style: TextStyle(
+              color: colors.textDark,
               fontSize: 18,
               fontWeight: FontWeight.w900,
             ),
@@ -280,8 +306,8 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textLight,
+            style: TextStyle(
+              color: colors.textLight,
               fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
@@ -291,7 +317,7 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     );
   }
 
-  Widget _activityBars(List<AppInfo> apps) {
+  Widget _activityBars(AppPalette colors, List<AppInfo> apps) {
     final values = {
       'Camera exposure': _countApps(apps, 'android.permission.CAMERA'),
       'Microphone exposure': _countApps(
@@ -315,14 +341,15 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _sectionTitle(
+            colors,
             'Current Exposure Map',
             'Which privacy-sensitive capabilities are present right now',
             Icons.insights_rounded,
@@ -339,8 +366,8 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
                       Expanded(
                         child: Text(
                           entry.key,
-                          style: const TextStyle(
-                            color: AppColors.textDark,
+                          style: TextStyle(
+                            color: colors.textDark,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
@@ -348,8 +375,8 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
                       ),
                       Text(
                         '${entry.value} apps',
-                        style: const TextStyle(
-                          color: AppColors.textLight,
+                        style: TextStyle(
+                          color: colors.textLight,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
                         ),
@@ -366,9 +393,9 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
                       child: LinearProgressIndicator(
                         value: value,
                         minHeight: 8,
-                        backgroundColor: AppColors.surfaceVariant,
+                        backgroundColor: colors.surfaceVariant,
                         valueColor: AlwaysStoppedAnimation(
-                          _exposureColor(entry.key, entry.value),
+                          _exposureColor(colors, entry.key, entry.value),
                         ),
                       ),
                     ),
@@ -382,7 +409,7 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     );
   }
 
-  Widget _permissionPressurePanel(List<AppInfo> apps) {
+  Widget _permissionPressurePanel(AppPalette colors, List<AppInfo> apps) {
     final groupCounts = <String, int>{};
     for (final app in apps) {
       for (final permission in app.permissions) {
@@ -398,35 +425,41 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _sectionTitle(
+            colors,
             'Permission Pressure',
             'Sensitive permission groups across installed apps',
             Icons.shield_rounded,
           ),
           const SizedBox(height: 12),
           if (sortedGroups.isEmpty)
-            const Text(
+            Text(
               'No sensitive permission groups were found in the current scan.',
-              style: TextStyle(color: AppColors.textLight, fontSize: 12),
+              style: TextStyle(color: colors.textLight, fontSize: 12),
             )
           else
-            ...sortedGroups
-                .take(6)
-                .map((entry) => _pressureRow(entry.key, entry.value, maxValue)),
+            ...sortedGroups.take(6).map(
+              (entry) => _pressureRow(colors, entry.key, entry.value, maxValue),
+            ),
         ],
       ),
     );
   }
 
-  Widget _pressureRow(String group, int count, int maxValue) {
-    final color = _groupColor(group);
+  Widget _pressureRow(
+    AppPalette colors,
+    String group,
+    int count,
+    int maxValue,
+  ) {
+    final color = _groupColor(colors, group);
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
       child: Row(
@@ -437,8 +470,8 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
               group,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textDark,
+              style: TextStyle(
+                color: colors.textDark,
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
               ),
@@ -451,7 +484,7 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
               child: LinearProgressIndicator(
                 value: count / maxValue,
                 minHeight: 9,
-                backgroundColor: AppColors.surfaceVariant,
+                backgroundColor: colors.surfaceVariant,
                 valueColor: AlwaysStoppedAnimation(color),
               ),
             ),
@@ -470,18 +503,19 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     );
   }
 
-  Widget _filterBar(List<PermissionChangeEvent> changes) {
+  Widget _filterBar(AppPalette colors, List<PermissionChangeEvent> changes) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _sectionTitle(
+            colors,
             'Change Feed',
             '${changes.length} stored update events from rescans',
             Icons.manage_search_rounded,
@@ -491,8 +525,9 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _filterChip(_TimelineFilter.all, 'All', changes.length),
+                _filterChip(colors, _TimelineFilter.all, 'All', changes.length),
                 _filterChip(
+                  colors,
                   _TimelineFilter.added,
                   'Granted',
                   changes
@@ -500,6 +535,7 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
                       .length,
                 ),
                 _filterChip(
+                  colors,
                   _TimelineFilter.removed,
                   'Removed',
                   changes
@@ -507,6 +543,7 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
                       .length,
                 ),
                 _filterChip(
+                  colors,
                   _TimelineFilter.sensitive,
                   'Sensitive',
                   changes.where(_eventHasSensitiveChange).length,
@@ -519,7 +556,12 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     );
   }
 
-  Widget _filterChip(_TimelineFilter filter, String label, int count) {
+  Widget _filterChip(
+    AppPalette colors,
+    _TimelineFilter filter,
+    String label,
+    int count,
+  ) {
     final selected = _filter == filter;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -528,78 +570,80 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
         onSelected: (_) => setState(() => _filter = filter),
         label: Text('$label $count'),
         showCheckmark: false,
-        selectedColor: AppColors.primaryContainer,
-        backgroundColor: AppColors.surfaceVariant,
+        selectedColor: colors.primaryContainer,
+        backgroundColor: colors.surfaceVariant,
         labelStyle: TextStyle(
-          color: selected ? AppColors.primary : AppColors.textMedium,
+          color: selected ? colors.primary : colors.textMedium,
           fontSize: 12,
           fontWeight: FontWeight.w800,
         ),
         side: BorderSide(
           color: selected
-              ? AppColors.primary.withValues(alpha: 0.25)
-              : AppColors.divider,
+              ? colors.primary.withValues(alpha: 0.25)
+              : colors.divider,
         ),
       ),
     );
   }
 
   Widget _changeTimeline(
+    AppPalette colors,
     Map<String, List<PermissionChangeEvent>> groupedChanges,
     int filteredCount,
   ) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _sectionTitle(
+            colors,
             'Detailed Timeline',
             '$filteredCount events match the current filter',
             Icons.history_rounded,
           ),
           const SizedBox(height: 12),
           if (groupedChanges.isEmpty)
-            _emptyTimeline()
+            _emptyTimeline(colors)
           else
             ...groupedChanges.entries.map(
-              (entry) => _dayGroup(entry.key, entry.value),
+              (entry) => _dayGroup(colors, entry.key, entry.value),
             ),
         ],
       ),
     );
   }
 
-  Widget _emptyTimeline() {
+  Widget _emptyTimeline(AppPalette colors) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surfaceVariant,
+        color: colors.surfaceVariant,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'No matching permission changes yet',
             style: TextStyle(
-              color: AppColors.textDark,
+              color: colors.textDark,
               fontSize: 13,
               fontWeight: FontWeight.w900,
             ),
           ),
-          SizedBox(height: 5),
+          const SizedBox(height: 5),
           Text(
             'The timeline fills after rescans detect app updates that added or removed permissions.',
             style: TextStyle(
-              color: AppColors.textLight,
+              color: colors.textLight,
               fontSize: 12,
               height: 1.35,
             ),
@@ -609,7 +653,11 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     );
   }
 
-  Widget _dayGroup(String label, List<PermissionChangeEvent> events) {
+  Widget _dayGroup(
+    AppPalette colors,
+    String label,
+    List<PermissionChangeEvent> events,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
       child: Column(
@@ -620,16 +668,16 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
               Container(
                 width: 9,
                 height: 9,
-                decoration: const BoxDecoration(
-                  color: AppColors.primary,
+                decoration: BoxDecoration(
+                  color: colors.primary,
                   shape: BoxShape.circle,
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 label,
-                style: const TextStyle(
-                  color: AppColors.textDark,
+                style: TextStyle(
+                  color: colors.textDark,
                   fontSize: 13,
                   fontWeight: FontWeight.w900,
                 ),
@@ -637,8 +685,8 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
               const SizedBox(width: 8),
               Text(
                 '${events.length} events',
-                style: const TextStyle(
-                  color: AppColors.textLight,
+                style: TextStyle(
+                  color: colors.textLight,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
@@ -646,16 +694,16 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          ...events.map(_changeCard),
+          ...events.map((e) => _changeCard(colors, e)),
         ],
       ),
     );
   }
 
-  Widget _changeCard(PermissionChangeEvent event) {
+  Widget _changeCard(AppPalette colors, PermissionChangeEvent event) {
     final formatter = DateFormat('h:mm a');
     final impact = _eventImpact(event);
-    final impactColor = _impactColor(impact);
+    final impactColor = _impactColor(colors, impact);
     final riskChanged = event.beforeRisk != event.afterRisk;
     final scoreDelta = event.afterScore - event.beforeScore;
 
@@ -664,7 +712,7 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
       child: Container(
         padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
-          color: AppColors.surfaceVariant,
+          color: colors.surfaceVariant,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: impactColor.withValues(alpha: 0.18)),
         ),
@@ -690,8 +738,8 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
                     children: [
                       Text(
                         event.appName,
-                        style: const TextStyle(
-                          color: AppColors.textDark,
+                        style: TextStyle(
+                          color: colors.textDark,
                           fontSize: 13,
                           fontWeight: FontWeight.w900,
                         ),
@@ -701,8 +749,8 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
                         event.packageName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textLight,
+                        style: TextStyle(
+                          color: colors.textLight,
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
                           fontFamily: 'monospace',
@@ -722,43 +770,45 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
               children: [
                 _metaPill(
                   formatter.format(event.detectedAt),
-                  AppColors.primary,
+                  colors.primary,
                 ),
                 _metaPill(_impactLabel(impact), impactColor),
                 _metaPill(
                   _scoreDeltaLabel(scoreDelta),
-                  _scoreDeltaColor(scoreDelta),
+                  _scoreDeltaColor(colors, scoreDelta),
                 ),
                 if (riskChanged)
                   _metaPill(
                     '${event.beforeRisk.label} → ${event.afterRisk.label}',
-                    _impactColor(impact + 6),
+                    _impactColor(colors, impact + 6),
                   ),
               ],
             ),
             if (event.addedPermissions.isNotEmpty) ...[
               const SizedBox(height: 12),
               _permissionChangeSection(
+                colors,
                 'Granted',
                 event.addedPermissions,
-                AppColors.riskDangerous,
+                colors.riskDangerous,
                 Icons.add_circle_rounded,
               ),
             ],
             if (event.removedPermissions.isNotEmpty) ...[
               const SizedBox(height: 12),
               _permissionChangeSection(
+                colors,
                 'Removed',
                 event.removedPermissions,
-                AppColors.riskSafe,
+                colors.riskSafe,
                 Icons.remove_circle_rounded,
               ),
             ],
             const SizedBox(height: 10),
             Text(
               _reviewFocus(event),
-              style: const TextStyle(
-                color: AppColors.textMedium,
+              style: TextStyle(
+                color: colors.textMedium,
                 fontSize: 12,
                 height: 1.35,
                 fontWeight: FontWeight.w600,
@@ -771,6 +821,7 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
   }
 
   Widget _permissionChangeSection(
+    AppPalette colors,
     String title,
     List<String> permissions,
     Color color,
@@ -798,16 +849,22 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
           spacing: 7,
           runSpacing: 7,
           children: permissions
-              .map((permission) => _permissionPill(permission, color))
+              .map(
+                (permission) => _permissionPill(colors, permission, color),
+              )
               .toList(),
         ),
       ],
     );
   }
 
-  Widget _permissionPill(String permission, Color baseColor) {
+  Widget _permissionPill(
+    AppPalette colors,
+    String permission,
+    Color baseColor,
+  ) {
     final sensitive = _isSensitivePermission(permission);
-    final color = sensitive ? _permissionColor(permission) : baseColor;
+    final color = sensitive ? _permissionColor(colors, permission) : baseColor;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
@@ -844,7 +901,12 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     );
   }
 
-  Widget _sectionTitle(String title, String subtitle, IconData icon) {
+  Widget _sectionTitle(
+    AppPalette colors,
+    String title,
+    String subtitle,
+    IconData icon,
+  ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -852,10 +914,10 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.1),
+            color: colors.primary.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(icon, color: AppColors.primary, size: 18),
+          child: Icon(icon, color: colors.primary, size: 18),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -864,8 +926,8 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  color: AppColors.textDark,
+                style: TextStyle(
+                  color: colors.textDark,
                   fontSize: 15,
                   fontWeight: FontWeight.w900,
                 ),
@@ -873,8 +935,8 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(
-                  color: AppColors.textLight,
+                style: TextStyle(
+                  color: colors.textLight,
                   fontSize: 11,
                   height: 1.3,
                   fontWeight: FontWeight.w600,
@@ -957,12 +1019,12 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     return 'Neutral';
   }
 
-  Color _impactColor(int impact) {
-    if (impact >= 16) return AppColors.riskCritical;
-    if (impact >= 8) return AppColors.riskDangerous;
-    if (impact > 0) return AppColors.riskMedium;
-    if (impact < 0) return AppColors.riskSafe;
-    return AppColors.primary;
+  Color _impactColor(AppPalette colors, int impact) {
+    if (impact >= 16) return colors.riskCritical;
+    if (impact >= 8) return colors.riskDangerous;
+    if (impact > 0) return colors.riskMedium;
+    if (impact < 0) return colors.riskSafe;
+    return colors.primary;
   }
 
   String _scoreDeltaLabel(int delta) {
@@ -971,10 +1033,10 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     return '$delta score';
   }
 
-  Color _scoreDeltaColor(int delta) {
-    if (delta > 0) return AppColors.riskSafe;
-    if (delta < 0) return AppColors.riskDangerous;
-    return AppColors.textLight;
+  Color _scoreDeltaColor(AppPalette colors, int delta) {
+    if (delta > 0) return colors.riskSafe;
+    if (delta < 0) return colors.riskDangerous;
+    return colors.textLight;
   }
 
   IconData _eventIcon(PermissionChangeEvent event) {
@@ -1060,41 +1122,41 @@ class _PrivacyTimelineScreenState extends ConsumerState<PrivacyTimelineScreen> {
     return permissionDatabase[permission]?.group ?? 'Other';
   }
 
-  Color _permissionColor(String permission) {
-    return _groupColor(_permissionGroup(permission));
+  Color _permissionColor(AppPalette colors, String permission) {
+    return _groupColor(colors, _permissionGroup(permission));
   }
 
-  Color _groupColor(String group) {
+  Color _groupColor(AppPalette colors, String group) {
     switch (group) {
       case 'SMS':
       case 'Call Log':
       case 'Overlay':
       case 'Installer':
-        return AppColors.riskDangerous;
+        return colors.riskDangerous;
       case 'Location':
       case 'Microphone':
       case 'Camera':
       case 'Phone':
-        return AppColors.riskMedium;
+        return colors.riskMedium;
       case 'Contacts':
       case 'Storage':
       case 'Media':
       case 'Ads':
-        return AppColors.primary;
+        return colors.primary;
       default:
-        return AppColors.secondary;
+        return colors.secondary;
     }
   }
 
-  Color _exposureColor(String label, int value) {
-    if (value == 0) return AppColors.riskSafe;
+  Color _exposureColor(AppPalette colors, String label, int value) {
+    if (value == 0) return colors.riskSafe;
     if (label.contains('SMS') || label.contains('Contacts')) {
-      return AppColors.riskDangerous;
+      return colors.riskDangerous;
     }
     if (label.contains('Background') || label.contains('Location')) {
-      return AppColors.riskMedium;
+      return colors.riskMedium;
     }
-    return AppColors.primary;
+    return colors.primary;
   }
 
   bool _hasLocationAccess(AppInfo app) {

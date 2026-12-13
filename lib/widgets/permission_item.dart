@@ -86,20 +86,21 @@ class _PermissionItemState extends State<PermissionItem> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final isDangerous = widget.permission.isDangerous;
     final accentColor = isDangerous
-        ? AppColors.riskDangerous
-        : AppColors.riskSafe;
+        ? colors.riskDangerous
+        : colors.riskSafe;
     final bgColor = isDangerous
-        ? AppColors.riskDangerousContainer
-        : AppColors.riskSafeContainer;
+        ? colors.riskDangerousContainer
+        : colors.riskSafeContainer;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Material(
         color: widget.isJustified
-            ? AppColors.riskSafeContainer.withValues(alpha: 0.5)
-            : AppColors.cardBackground,
+            ? colors.riskSafeContainer.withValues(alpha: 0.5)
+            : colors.cardBackground,
         borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -108,7 +109,7 @@ class _PermissionItemState extends State<PermissionItem> {
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.divider),
+              border: Border.all(color: colors.divider),
             ),
             child: Column(
               children: [
@@ -135,10 +136,10 @@ class _PermissionItemState extends State<PermissionItem> {
                                 Expanded(
                                   child: Text(
                                     widget.permission.displayName,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 14,
-                                      color: AppColors.textDark,
+                                      color: colors.textDark,
                                     ),
                                   ),
                                 ),
@@ -149,15 +150,15 @@ class _PermissionItemState extends State<PermissionItem> {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.riskSafeContainer,
+                                      color: colors.riskSafeContainer,
                                       borderRadius: BorderRadius.circular(6),
                                     ),
-                                    child: const Text(
+                                    child: Text(
                                       'Justified',
                                       style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.w600,
-                                        color: AppColors.riskSafe,
+                                        color: colors.riskSafe,
                                       ),
                                     ),
                                   ),
@@ -166,8 +167,8 @@ class _PermissionItemState extends State<PermissionItem> {
                             const SizedBox(height: 3),
                             Text(
                               widget.permission.description,
-                              style: const TextStyle(
-                                color: AppColors.textLight,
+                              style: TextStyle(
+                                color: colors.textLight,
                                 fontSize: 12,
                               ),
                             ),
@@ -178,9 +179,9 @@ class _PermissionItemState extends State<PermissionItem> {
                       AnimatedRotation(
                         turns: _expanded ? 0.5 : 0,
                         duration: const Duration(milliseconds: 200),
-                        child: const Icon(
+                        child: Icon(
                           Icons.expand_more_rounded,
-                          color: AppColors.textLight,
+                          color: colors.textLight,
                           size: 20,
                         ),
                       ),
@@ -195,27 +196,27 @@ class _PermissionItemState extends State<PermissionItem> {
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.cardBackground,
+                        color: colors.surfaceVariant,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.divider),
+                        border: Border.all(color: colors.divider),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Why it matters',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.textDark,
+                              color: colors.textDark,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             _whyItMatters,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.textMedium,
+                              color: colors.textMedium,
                               height: 1.4,
                             ),
                           ),

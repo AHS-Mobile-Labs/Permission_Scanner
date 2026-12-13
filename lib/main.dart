@@ -4,8 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_scanner/screens/about_screen.dart';
+import 'package:permission_scanner/screens/app_detail_screen.dart';
 import 'package:permission_scanner/screens/dashboard_screen.dart';
 import 'package:permission_scanner/screens/home_screen.dart';
+import 'package:permission_scanner/screens/onboarding_screen.dart';
+import 'package:permission_scanner/screens/privacy_timeline_screen.dart';
 import 'package:permission_scanner/screens/privacy_tools_screen.dart';
 import 'package:permission_scanner/screens/settings_screen.dart';
 import 'package:permission_scanner/screens/splash_screen.dart';
@@ -57,16 +60,17 @@ void main() {
   );
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
     return MaterialApp(
       title: 'Permission Scanner',
       theme: AppTheme.lightTheme(),
       darkTheme: AppTheme.darkTheme(),
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       home: const AppInitializer(),
     );
   }
@@ -80,28 +84,45 @@ class AppInitializer extends ConsumerStatefulWidget {
 }
 
 class _AppInitializerState extends ConsumerState<AppInitializer> {
-  bool _userSkippedLoading = false;
+  bool _onboardingChecked = false;
+  bool _needsOnboarding = false;
 
   @override
   void initState() {
     super.initState();
     unawaited(_initializeNotifications());
+    unawaited(_checkOnboarding());
+  }
+
+  Future<void> _checkOnboarding() async {
+    try {
+      final cache = ref.read(cacheServiceProvider);
+      await cache.init();
+      final completed = await cache.hasCompletedOnboarding();
+      if (mounted) {
+        setState(() {
+          _needsOnboarding = !completed;
+          _onboardingChecked = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _onboardingChecked = true);
+      }
+    }
+  }
+
+  Future<void> _completeOnboarding() async {
+    setState(() => _needsOnboarding = false);
+    await ref.read(cacheServiceProvider).markOnboardingCompleted();
   }
 
   Future<void> _initializeNotifications() async {
     try {
       await NotificationService().init().timeout(const Duration(seconds: 5));
-      Future.delayed(const Duration(seconds: 1), () {
-        if (!mounted) return;
-        NotificationService().requestPermission();
-      });
     } catch (e, stackTrace) {
       AppLogger.error('Notification init failed', e, stackTrace);
     }
-  }
-
-  void _handleSkip() {
-    setState(() => _userSkippedLoading = true);
   }
 
   @override
@@ -109,11 +130,16 @@ class _AppInitializerState extends ConsumerState<AppInitializer> {
     final loadingProgress = ref.watch(loadingProgressProvider);
 
     final shouldShowSplash =
-        (!loadingProgress.isComplete && !_userSkippedLoading) ||
-        (loadingProgress.percentage < 5);
+        !_onboardingChecked ||
+        !loadingProgress.isComplete ||
+        loadingProgress.percentage < 5;
 
     if (shouldShowSplash) {
-      return SplashScreen(onSkip: _handleSkip);
+      return const SplashScreen();
+    }
+
+    if (_needsOnboarding) {
+      return OnboardingScreen(onComplete: _completeOnboarding);
     }
 
     return const MainScreen();
@@ -138,7 +164,66 @@ class _MainScreenState extends ConsumerState<MainScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    NotificationService().setOnNotificationTap(_handleNotificationTap);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_recordLaunchAndPromptNotification());
+    });
+  }
+
+  Future<void> _recordLaunchAndPromptNotification() async {
+    try {
+      final cache = CacheService();
+      await cache.init();
+      await cache.recordAppLaunch();
+      if (await cache.hasPromptedNotificationPermission()) return;
+      await cache.markNotificationPermissionPrompted();
+      await NotificationService().requestPermission();
+    } catch (e, stackTrace) {
+      AppLogger.error(
+        'Startup launch/notification setup failed',
+        e,
+        stackTrace,
+      );
+    }
+  }
+
+  void _handleNotificationTap(String payload) {
+    if (!mounted) return;
+    if (payload == 'tools') {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      ref.read(mainNavIndexProvider.notifier).state = 2;
+      return;
+    }
+    if (payload == 'timeline') {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const PrivacyTimelineScreen()),
+      );
+      return;
+    }
+    if (payload.startsWith('app:')) {
+      final packageName = payload.substring(4);
+      final apps = ref.read(installedAppsProvider).valueOrNull;
+      final app = apps
+          ?.where((item) => item.packageName == packageName)
+          .firstOrNull;
+      if (app != null) {
+        ref.read(selectedAppProvider.notifier).state = app;
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => AppDetailScreen(app: app)),
+        );
+      } else {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const PrivacyTimelineScreen()),
+        );
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final selectedIndex = ref.watch(mainNavIndexProvider);
     _visitedTabs.add(selectedIndex);
 
@@ -161,13 +246,13 @@ class _MainScreenState extends ConsumerState<MainScreen> {
           }),
         ),
         bottomNavigationBar: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.cardBackground,
-            border: Border(top: BorderSide(color: AppColors.divider, width: 1)),
+          decoration: BoxDecoration(
+            color: colors.cardBackground,
+            border: Border(top: BorderSide(color: colors.divider, width: 1)),
           ),
           child: NavigationBar(
-            backgroundColor: AppColors.cardBackground,
-            indicatorColor: AppColors.primaryContainer,
+            backgroundColor: colors.cardBackground,
+            indicatorColor: colors.primaryContainer,
             surfaceTintColor: Colors.transparent,
             selectedIndex: selectedIndex,
             onDestinationSelected: (index) {

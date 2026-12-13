@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_scanner/models/app_info.dart';
 import 'package:permission_scanner/services/permission_justification_service.dart';
 import 'package:permission_scanner/services/cache_service.dart';
 import 'package:permission_scanner/utils/app_colors.dart';
 import 'package:permission_scanner/utils/permission_database.dart';
 
-class PermissionVerificationDialog extends ConsumerStatefulWidget {
+class PermissionVerificationDialog extends StatefulWidget {
   final AppInfo app;
   final CacheService cacheService;
 
@@ -17,12 +16,12 @@ class PermissionVerificationDialog extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<PermissionVerificationDialog> createState() =>
+  State<PermissionVerificationDialog> createState() =>
       _PermissionVerificationDialogState();
 }
 
 class _PermissionVerificationDialogState
-    extends ConsumerState<PermissionVerificationDialog> {
+    extends State<PermissionVerificationDialog> {
   List<String> selectedCapabilities = [];
   Map<String, bool> capabilitySelection = {};
 
@@ -72,24 +71,25 @@ class _PermissionVerificationDialogState
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final relevantCapabilities = _getRelevantCapabilities();
 
     if (relevantCapabilities.isEmpty) {
       return AlertDialog(
         title: Text(widget.app.appName),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               Icons.check_circle_rounded,
-              color: AppColors.riskSafe,
+              color: colors.riskSafe,
               size: 48,
             ),
-            SizedBox(height: 16),
+            const SizedBox(height: 16),
             Text(
               'This app only uses safe permissions.\nNo verification needed.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textMedium, fontSize: 14),
+              style: TextStyle(color: colors.textMedium, fontSize: 14),
             ),
           ],
         ),
@@ -105,6 +105,7 @@ class _PermissionVerificationDialogState
     final selectedCount = capabilitySelection.values.where((v) => v).length;
 
     return Dialog(
+      backgroundColor: colors.cardBackground,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400, maxHeight: 520),
@@ -120,12 +121,12 @@ class _PermissionVerificationDialogState
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: AppColors.primaryContainer,
+                      color: colors.primaryContainer,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.verified_user_rounded,
-                      color: AppColors.primary,
+                      color: colors.primary,
                       size: 20,
                     ),
                   ),
@@ -136,20 +137,20 @@ class _PermissionVerificationDialogState
                       children: [
                         Text(
                           widget.app.appName,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.textDark,
+                            color: colors.textDark,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
-                        const Text(
+                        Text(
                           'Select features this app uses',
                           style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.textLight,
+                            color: colors.textLight,
                           ),
                         ),
                       ],
@@ -168,8 +169,8 @@ class _PermissionVerificationDialogState
                     final isChecked = capabilitySelection[capability] ?? false;
                     return Material(
                       color: isChecked
-                          ? AppColors.primaryContainer.withValues(alpha: 0.5)
-                          : AppColors.surfaceVariant,
+                          ? colors.primaryContainer.withValues(alpha: 0.5)
+                          : colors.surfaceVariant,
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(12),
@@ -195,21 +196,21 @@ class _PermissionVerificationDialogState
                                 height: 22,
                                 decoration: BoxDecoration(
                                   color: isChecked
-                                      ? AppColors.primary
+                                      ? colors.primary
                                       : Colors.transparent,
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(
                                     color: isChecked
-                                        ? AppColors.primary
-                                        : AppColors.border,
+                                        ? colors.primary
+                                        : colors.border,
                                     width: 2,
                                   ),
                                 ),
                                 child: isChecked
-                                    ? const Icon(
+                                    ? Icon(
                                         Icons.check_rounded,
                                         size: 14,
-                                        color: Colors.white,
+                                        color: colors.onPrimary,
                                       )
                                     : null,
                               ),
@@ -222,7 +223,7 @@ class _PermissionVerificationDialogState
                                     fontWeight: isChecked
                                         ? FontWeight.w600
                                         : FontWeight.w500,
-                                    color: AppColors.textDark,
+                                    color: colors.textDark,
                                   ),
                                 ),
                               ),
@@ -239,9 +240,9 @@ class _PermissionVerificationDialogState
                 children: [
                   Text(
                     '$selectedCount selected',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.textLight,
+                      color: colors.textLight,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -249,7 +250,7 @@ class _PermissionVerificationDialogState
                   TextButton(
                     onPressed: () => Navigator.pop(context),
                     style: TextButton.styleFrom(
-                      foregroundColor: AppColors.textMedium,
+                      foregroundColor: colors.textMedium,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
                         vertical: 12,
@@ -259,11 +260,12 @@ class _PermissionVerificationDialogState
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
-                    onPressed: () {
-                      widget.cacheService.saveAppCapabilities(
+                    onPressed: () async {
+                      await widget.cacheService.saveAppCapabilities(
                         widget.app.packageName,
                         selectedCapabilities,
                       );
+                      if (!context.mounted) return;
                       Navigator.pop(context, selectedCapabilities);
                     },
                     style: FilledButton.styleFrom(

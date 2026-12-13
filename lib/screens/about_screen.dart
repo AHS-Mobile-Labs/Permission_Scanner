@@ -1,290 +1,216 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:permission_scanner/services/permission_scanner_service.dart';
 import 'package:permission_scanner/utils/app_colors.dart';
 import 'package:permission_scanner/widgets/social_media_button.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+const String playStoreUrl =
+    'https://play.google.com/store/apps/details?id=com.ahsmobilelabs.permissionScanner.opensoucre';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
-  Future<void> _launchUrl(String urlString) async {
+  Future<void> _launchUrl(BuildContext context, String urlString) async {
     final uri = Uri.parse(urlString);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open link')),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open link')),
+        );
+      }
     }
+  }
+
+  Future<void> _shareApp() async {
+    await PermissionScannerService().shareText(
+      title: 'Permission Scanner',
+      text:
+          'Check what permissions and trackers your Android apps use — 100% offline and open source:\n$playStoreUrl',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('About'), centerTitle: true),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            // ═══════════════════════════════════════════════════════════
-            // HEADER SECTION - Enhanced
-            // ═══════════════════════════════════════════════════════════
-            Center(
-              child: Column(
-                children: [
-                  // App Icon - Larger with enhanced shadow (Material 3 style)
-                  Container(
-                    width: 144,
-                    height: 144,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(32),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.15),
-                          blurRadius: 32,
-                          offset: const Offset(0, 8),
-                        ),
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.08),
-                          blurRadius: 16,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(32),
-                      child: Image.asset(
-                        'asset/icon/Permission Scanner.png',
-                        width: 144,
-                        height: 144,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // App Name - Bold and larger
-                  const Text(
-                    'Permission Scanner',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.textDark,
-                      letterSpacing: 0,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-
-                  // Tagline - New section
-                  const Text(
-                    'Understand what your apps ask for',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textLight,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Version Badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppColors.primary.withValues(alpha: 0.3),
-                        width: 1,
-                      ),
-                    ),
-                    child: const Text(
-                      'v1.0.4',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 40),
-
-            // ═══════════════════════════════════════════════════════════
-            // ABOUT SECTION - Enhanced with mission statement
-            // ═══════════════════════════════════════════════════════════
-            _buildSectionCard(
-              title: 'About',
+      appBar: AppBar(title: const Text('About')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        children: [
+          _buildIdentityHeader(context, colors),
+          const SizedBox(height: 24),
+          _buildSection(
+            colors: colors,
+            title: 'About',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Permission Scanner is a privacy-first, open-source tool built to help Android users understand what permissions their apps request and why.',
+                Text(
+                  'Permission Scanner is an open-source, offline Android tool that inspects declared permissions, tracker SDKs, and background behaviors on your device.',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w400,
-                    color: AppColors.textLight,
-                    height: 1.8,
+                    color: colors.textMedium,
+                    height: 1.55,
                   ),
                 ),
                 const SizedBox(height: 12),
-                RichText(
-                  text: TextSpan(
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                      color: AppColors.textLight,
-                      height: 1.8,
-                    ),
-                    children: [
-                      const TextSpan(
-                        text: 'Our Mission: ',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      const TextSpan(
-                        text:
-                            'Transparency, privacy, and local-first data handling.',
-                      ),
-                    ],
+                Text(
+                  'All analysis runs locally on your phone with zero telemetry or network tracking.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: colors.textLight,
+                    height: 1.55,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-
-            // ═══════════════════════════════════════════════════════════
-            // KEY FEATURES - New section (2x2 Grid)
-            // ═══════════════════════════════════════════════════════════
-            _buildSectionCard(
-              title: 'Key Features',
+          ),
+          const SizedBox(height: 16),
+          _buildSection(
+            colors: colors,
+            title: 'Capabilities',
+            child: Column(
               children: [
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.3,
-                  children: [
-                    _buildFeatureItem('🔍', 'Complete Scan'),
-                    _buildFeatureItem('🎯', 'Risk Analysis'),
-                    _buildFeatureItem('✅', 'Justification'),
-                    _buildFeatureItem('📊', 'Database'),
-                  ],
+                _specRow(
+                  colors,
+                  icon: Icons.manage_search_rounded,
+                  label: 'Complete scan',
+                  detail: 'Installed apps and pre-install APKs',
+                ),
+                Divider(height: 1, color: colors.divider),
+                _specRow(
+                  colors,
+                  icon: Icons.radar_rounded,
+                  label: 'Risk & tracker audit',
+                  detail: 'Detects sensitive combos and embedded SDKs',
+                ),
+                Divider(height: 1, color: colors.divider),
+                _specRow(
+                  colors,
+                  icon: Icons.verified_user_outlined,
+                  label: 'Justification check',
+                  detail: 'Match permissions against features you use',
+                ),
+                Divider(height: 1, color: colors.divider),
+                _specRow(
+                  colors,
+                  icon: Icons.menu_book_rounded,
+                  label: 'Permission library',
+                  detail: 'Plain-language Android permission reference',
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-
-            // ═══════════════════════════════════════════════════════════
-            // SOCIAL MEDIA SECTION - Enhanced
-            // ═══════════════════════════════════════════════════════════
-            _buildSectionCard(
-              title: 'Connect With Us',
-              children: [
+          ),
+          const SizedBox(height: 16),
+          _buildSection(
+            colors: colors,
+            title: 'Connect',
+            child: Column(
+              children: const [
                 SocialMediaButton(
-                  label: 'Email: ahsmobilelabs@gmail.com',
+                  label: 'Email · ahsmobilelabs@gmail.com',
                   icon: Icons.mail_outline_rounded,
                   url: 'mailto:ahsmobilelabs@gmail.com',
-                  backgroundColor: const Color(0xFFFEF2F2),
-                  iconColor: const Color(0xFFE63946),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 8),
                 SocialMediaButton(
-                  label: 'Website: ahsmobilelabs.website',
+                  label: 'Website · ahsmobilelabs.website',
                   icon: Icons.language_rounded,
                   url: 'https://ahsmobilelabs.website/',
-                  backgroundColor: const Color(0xFFEFF6FF),
-                  iconColor: const Color(0xFF2563EB),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 8),
                 SocialMediaButton(
-                  label: 'Instagram @ahsmobilelabs',
-                  icon: Icons.camera_alt_outlined,
-                  url: 'https://instagram.com/ahsmobilelabs',
-                  backgroundColor: const Color(0xFFFDF6EE),
-                  iconColor: const Color(0xFFD946A6),
-                ),
-                const SizedBox(height: 10),
-                SocialMediaButton(
-                  label: 'YouTube @AHSMobileLabs',
-                  icon: Icons.play_circle_outline_rounded,
-                  url: 'https://www.youtube.com/@AHSMobileLabs',
-                  backgroundColor: const Color(0xFFFEE2E2),
-                  iconColor: const Color(0xFFDC2626),
-                ),
-                const SizedBox(height: 10),
-                SocialMediaButton(
-                  label: 'X (Twitter) @ahsmobilelabs',
-                  icon: Icons.tag_outlined,
-                  url: 'https://twitter.com/ahsmobilelabs',
-                  backgroundColor: const Color(0xFFF3F4F6),
-                  iconColor: const Color(0xFF1F2937),
-                ),
-                const SizedBox(height: 10),
-                SocialMediaButton(
-                  label: 'Linktree /ahsmobilelabs',
-                  icon: Icons.link_rounded,
-                  url: 'https://linktr.ee/ahsmobilelabs',
-                  backgroundColor: const Color(0xFFEFEDFD),
-                  iconColor: const Color(0xFF7C3AED),
-                ),
-                const SizedBox(height: 10),
-                SocialMediaButton(
-                  label: 'GitHub - View Source',
+                  label: 'GitHub · AHS-Mobile-Labs/Permission_Scanner',
                   icon: Icons.code_rounded,
                   url: 'https://github.com/AHS-Mobile-Labs/Permission_Scanner',
-                  backgroundColor: const Color(0xFFF0F0F0),
-                  iconColor: const Color(0xFF24292F),
+                ),
+                SizedBox(height: 8),
+                SocialMediaButton(
+                  label: 'YouTube · @AHSMobileLabs',
+                  icon: Icons.play_circle_outline_rounded,
+                  url: 'https://www.youtube.com/@AHSMobileLabs',
+                ),
+                SizedBox(height: 8),
+                SocialMediaButton(
+                  label: 'Instagram · @ahsmobilelabs',
+                  icon: Icons.camera_alt_outlined,
+                  url: 'https://instagram.com/ahsmobilelabs',
+                ),
+                SizedBox(height: 8),
+                SocialMediaButton(
+                  label: 'X · @ahsmobilelabs',
+                  icon: Icons.alternate_email_rounded,
+                  url: 'https://twitter.com/ahsmobilelabs',
+                ),
+                SizedBox(height: 8),
+                SocialMediaButton(
+                  label: 'Linktree · /ahsmobilelabs',
+                  icon: Icons.link_rounded,
+                  url: 'https://linktr.ee/ahsmobilelabs',
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-
-            // ═══════════════════════════════════════════════════════════
-            // QR CODE SECTION - Fixed and styled
-            // ═══════════════════════════════════════════════════════════
-            _buildSectionCard(
-              title: 'Quick Access',
+          ),
+          const SizedBox(height: 16),
+          _buildSection(
+            colors: colors,
+            title: 'Quick access',
+            child: Row(
               children: [
-                Center(
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: colors.divider),
+                  ),
+                  child: Image.asset(
+                    'asset/icon/qr_linktree.png',
+                    width: 96,
+                    height: 96,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Linktree QR code',
+                    errorBuilder: (_, _, _) => Icon(
+                      Icons.qr_code_2_rounded,
+                      size: 64,
+                      color: colors.textLight,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Scan to visit all links',
+                        'Scan to open all links',
                         style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textLight,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textDark,
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.05),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Image.asset(
-                          'asset/icon/qr_linktree.png',
-                          width: 200,
-                          height: 200,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Linktree QR Code',
+                      const SizedBox(height: 4),
+                      Text(
+                        'Opens the AHS Mobile Labs Linktree directory on another device',
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textDark,
+                          fontWeight: FontWeight.w400,
+                          color: colors.textLight,
+                          height: 1.4,
                         ),
                       ),
                     ],
@@ -292,123 +218,239 @@ class AboutScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-
-            // ═══════════════════════════════════════════════════════════
-            // LEGAL & RESOURCES SECTION - New
-            // ═══════════════════════════════════════════════════════════
-            _buildSectionCard(
-              title: 'Legal & Resources',
+          ),
+          const SizedBox(height: 16),
+          _buildSection(
+            colors: colors,
+            title: 'Legal & resources',
+            child: Column(
               children: [
-                _buildLinkButton('Privacy Policy', () {
-                  _launchUrl(
+                _linkRow(
+                  colors,
+                  label: 'Privacy policy',
+                  onTap: () => _launchUrl(
+                    context,
                     'https://github.com/AHS-Mobile-Labs/Permission_Scanner/blob/main/privacypolicy.txt',
-                  );
-                }),
-                const SizedBox(height: 8),
-                _buildLinkButton('License (MIT)', () {
-                  _launchUrl(
+                  ),
+                ),
+                Divider(height: 1, color: colors.divider),
+                _linkRow(
+                  colors,
+                  label: 'MIT license',
+                  onTap: () => _launchUrl(
+                    context,
                     'https://github.com/AHS-Mobile-Labs/Permission_Scanner/blob/main/LICENSE',
-                  );
-                }),
-                const SizedBox(height: 8),
-                _buildLinkButton('Report Issue', () {
-                  _launchUrl(
+                  ),
+                ),
+                Divider(height: 1, color: colors.divider),
+                _linkRow(
+                  colors,
+                  label: 'Report an issue',
+                  onTap: () => _launchUrl(
+                    context,
                     'https://github.com/AHS-Mobile-Labs/Permission_Scanner/issues',
-                  );
-                }),
-                const SizedBox(height: 8),
-                _buildLinkButton('Star on GitHub', () {
-                  _launchUrl(
-                    'https://github.com/AHS-Mobile-Labs/Permission_Scanner',
-                  );
-                }),
-              ],
-            ),
-            const SizedBox(height: 32),
-
-            // ═══════════════════════════════════════════════════════════
-            // FOOTER
-            // ═══════════════════════════════════════════════════════════
-            Column(
-              children: [
-                const Text(
-                  'Made with ❤️ by AHS Mobile Labs',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '© 2026 AHS Mobile Labs • Privacy First • Open Source',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w400,
-                    color: AppColors.textLight,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-          ],
-        ),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'AHS Mobile Labs · MIT License · On-device privacy audit',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w400,
+              color: colors.textLight,
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  // Helper widget for section cards (Material 3 style)
-  static Widget _buildSectionCard({
+  Widget _buildIdentityHeader(BuildContext context, AppPalette colors) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: colors.cardBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colors.divider),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(13),
+                  child: Image.asset(
+                    'asset/icon/Permission Scanner.png',
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.cover,
+                    semanticLabel: 'Permission Scanner app icon',
+                    errorBuilder: (_, _, _) => Icon(
+                      Icons.shield_outlined,
+                      size: 32,
+                      color: colors.primary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Permission Scanner',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: colors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Version 1.0.5 (Build 6)',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
+                        color: colors.textLight,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Understand what your apps ask for, without sending data off your device.',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              color: colors.textMedium,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _shareApp,
+                  icon: const Icon(Icons.share_outlined, size: 18),
+                  label: const Text('Share app'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _launchUrl(context, playStoreUrl),
+                  icon: const Icon(Icons.star_outline_rounded, size: 18),
+                  label: const Text('Rate app'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: colors.textDark,
+                    side: BorderSide(color: colors.divider),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSection({
+    required AppPalette colors,
     required String title,
-    required List<Widget> children,
+    required Widget child,
   }) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFFFAFAFA),
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE8E8E8), width: 1),
+        border: Border.all(color: colors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textDark,
-            ),
-          ),
-          const SizedBox(height: 14),
-          ...children,
-        ],
-      ),
-    );
-  }
-
-  // Helper widget for feature items
-  static Widget _buildFeatureItem(String emoji, String label) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE8E8E8), width: 1),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(emoji, style: const TextStyle(fontSize: 28)),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 12,
+            style: TextStyle(
+              fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: AppColors.textDark,
+              color: colors.textDark,
+            ),
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _specRow(
+    AppPalette colors, {
+    required IconData icon,
+    required String label,
+    required String detail,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 28,
+            child: Icon(icon, size: 18, color: colors.textMedium),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: colors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    color: colors.textLight,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -416,33 +458,34 @@ class AboutScreen extends StatelessWidget {
     );
   }
 
-  // Helper widget for link buttons
-  static Widget _buildLinkButton(String label, VoidCallback onTap) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-          child: Row(
-            children: [
-              Text(
+  Widget _linkRow(
+    AppPalette colors, {
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
-                  color: AppColors.primary,
+                  color: colors.textDark,
                 ),
               ),
-              const SizedBox(width: 6),
-              const Icon(
-                Icons.arrow_outward_rounded,
-                size: 14,
-                color: AppColors.primary,
-              ),
-            ],
-          ),
+            ),
+            Icon(
+              Icons.arrow_outward_rounded,
+              size: 16,
+              color: colors.textLight,
+            ),
+          ],
         ),
       ),
     );

@@ -18,6 +18,7 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final appsAsync = ref.watch(installedAppsProvider);
 
     return Scaffold(
@@ -28,33 +29,33 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
           final sorted = List<AppInfo>.from(apps)
             ..sort((a, b) => a.appName.compareTo(b.appName));
           if (sorted.isEmpty) {
-            return const Center(
+            return Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: const EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.compare_arrows_rounded,
                       size: 48,
-                      color: AppColors.textLight,
+                      color: colors.textLight,
                     ),
-                    SizedBox(height: 12),
+                    const SizedBox(height: 12),
                     Text(
                       'No apps available to compare',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textDark,
+                        color: colors.textDark,
                       ),
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     Text(
                       'Scan apps from the dashboard first to compare permissions side-by-side.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
-                        color: AppColors.textLight,
+                        color: colors.textLight,
                       ),
                     ),
                   ],
@@ -62,10 +63,15 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
               ),
             );
           }
-          _leftPackage ??= sorted.first.packageName;
-          _rightPackage ??= sorted.length > 1
-              ? sorted[1].packageName
-              : sorted.first.packageName;
+          final validPackages = sorted.map((a) => a.packageName).toSet();
+          if (_leftPackage == null || !validPackages.contains(_leftPackage)) {
+            _leftPackage = sorted.first.packageName;
+          }
+          if (_rightPackage == null || !validPackages.contains(_rightPackage)) {
+            _rightPackage = sorted.length > 1
+                ? sorted[1].packageName
+                : sorted.first.packageName;
+          }
           final left = sorted.firstWhere(
             (app) => app.packageName == _leftPackage,
             orElse: () => sorted.first,
@@ -82,6 +88,7 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
                 children: [
                   Expanded(
                     child: _appPicker(
+                      colors,
                       sorted,
                       _leftPackage,
                       (value) => setState(() => _leftPackage = value),
@@ -90,6 +97,7 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _appPicker(
+                      colors,
                       sorted,
                       _rightPackage,
                       (value) => setState(() => _rightPackage = value),
@@ -101,18 +109,18 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: _summaryCard(left)),
+                  Expanded(child: _summaryCard(colors, left)),
                   const SizedBox(width: 10),
-                  Expanded(child: _summaryCard(right)),
+                  Expanded(child: _summaryCard(colors, right)),
                 ],
               ),
               const SizedBox(height: 16),
-              _comparisonTable(left, right),
+              _comparisonTable(colors, left, right),
             ],
           );
         },
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+        loading: () => Center(
+          child: CircularProgressIndicator(color: colors.primary),
         ),
         error: (error, _) => Center(
           child: Padding(
@@ -120,19 +128,26 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.error_outline_rounded,
                   size: 48,
-                  color: AppColors.riskDangerous,
+                  color: colors.riskDangerous,
                 ),
                 const SizedBox(height: 12),
                 Text(
                   'Unable to load apps: $error',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
-                    color: AppColors.textDark,
+                    color: colors.textDark,
                   ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () =>
+                      ref.read(installedAppsProvider.notifier).forceRefresh(),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Retry'),
                 ),
               ],
             ),
@@ -143,6 +158,7 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
   }
 
   Widget _appPicker(
+    AppPalette colors,
     List<AppInfo> apps,
     String? value,
     ValueChanged<String?> onChanged,
@@ -151,13 +167,14 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
       height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceVariant,
+        color: colors.surfaceVariant,
         borderRadius: BorderRadius.circular(12),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           isExpanded: true,
           value: value,
+          dropdownColor: colors.cardBackground,
           icon: const Icon(Icons.keyboard_arrow_down_rounded),
           items: apps
               .map(
@@ -166,9 +183,10 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
                   child: Text(
                     app.appName,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
+                      color: colors.textDark,
                     ),
                   ),
                 ),
@@ -180,13 +198,13 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
     );
   }
 
-  Widget _summaryCard(AppInfo app) {
+  Widget _summaryCard(AppPalette colors, AppInfo app) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -195,8 +213,8 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
             app.appName,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textDark,
+            style: TextStyle(
+              color: colors.textDark,
               fontWeight: FontWeight.w800,
               fontSize: 15,
             ),
@@ -210,16 +228,16 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
           Text(
             '${app.privacyScore}/100',
             style: TextStyle(
-              color: _scoreColor(app.privacyScore),
+              color: _scoreColor(colors, app.privacyScore),
               fontSize: 28,
               fontWeight: FontWeight.w900,
             ),
           ),
           const SizedBox(height: 2),
-          const Text(
+          Text(
             'Privacy score',
             style: TextStyle(
-              color: AppColors.textLight,
+              color: colors.textLight,
               fontSize: 11,
               fontWeight: FontWeight.w700,
             ),
@@ -229,7 +247,7 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
     );
   }
 
-  Widget _comparisonTable(AppInfo left, AppInfo right) {
+  Widget _comparisonTable(AppPalette colors, AppInfo left, AppInfo right) {
     final rows = [
       _MetricRow(
         'Permission count',
@@ -270,47 +288,47 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
-      child: Column(children: rows.map((row) => _tableRow(row)).toList()),
+      child: Column(children: rows.map((row) => _tableRow(colors, row)).toList()),
     );
   }
 
-  Widget _tableRow(_MetricRow row) {
+  Widget _tableRow(AppPalette colors, _MetricRow row) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.divider)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.divider)),
       ),
       child: Row(
         children: [
           Expanded(
             child: Text(
               row.label,
-              style: const TextStyle(
-                color: AppColors.textLight,
+              style: TextStyle(
+                color: colors.textLight,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          Expanded(child: _valueText(row.left)),
-          Expanded(child: _valueText(row.right)),
+          Expanded(child: _valueText(colors, row.left)),
+          Expanded(child: _valueText(colors, row.right)),
         ],
       ),
     );
   }
 
-  Widget _valueText(String value) {
+  Widget _valueText(AppPalette colors, String value) {
     return Text(
       value,
       textAlign: TextAlign.center,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: AppColors.textDark,
+      style: TextStyle(
+        color: colors.textDark,
         fontSize: 12,
         fontWeight: FontWeight.w800,
       ),
@@ -334,11 +352,11 @@ class _AppCompareScreenState extends ConsumerState<AppCompareScreen> {
     return app.installSource == 'Unknown' ? 'Unknown' : 'Not verified';
   }
 
-  Color _scoreColor(int score) {
-    if (score >= 85) return AppColors.riskSafe;
-    if (score >= 65) return AppColors.riskMedium;
-    if (score >= 40) return AppColors.riskDangerous;
-    return AppColors.riskCritical;
+  Color _scoreColor(AppPalette colors, int score) {
+    if (score >= 85) return colors.riskSafe;
+    if (score >= 65) return colors.riskMedium;
+    if (score >= 40) return colors.riskDangerous;
+    return colors.riskCritical;
   }
 }
 

@@ -1,5 +1,4 @@
 import 'package:permission_scanner/models/app_info.dart';
-import 'package:permission_scanner/services/permission_justification_service.dart';
 import 'package:permission_scanner/utils/permission_database.dart';
 
 class PermissionAnalyzer {
@@ -68,7 +67,7 @@ class PermissionAnalyzer {
   }
 
   static int countDangerousPermissions(List<String> permissions) {
-    return permissions.where((p) => dangerousPermissions.contains(p)).length;
+    return permissions.toSet().where(dangerousPermissions.contains).length;
   }
 
   static AppInfo enrichAppInfo(AppInfo baseInfo) {
@@ -134,6 +133,7 @@ class PermissionAnalyzer {
       required String description,
       required String severity,
       required int weight,
+      bool includeInSignalPenalty = true,
     }) {
       if (signals.any((signal) => signal.id == id)) return;
       signals.add(
@@ -145,7 +145,9 @@ class PermissionAnalyzer {
           weight: weight,
         ),
       );
-      signalPenalty += weight;
+      if (includeInSignalPenalty) {
+        signalPenalty += weight;
+      }
     }
 
     // Contextual permission synergy signal (informational, small synergy penalty)
@@ -392,6 +394,7 @@ class PermissionAnalyzer {
         description: finding.description,
         severity: finding.severity,
         weight: finding.weight,
+        includeInSignalPenalty: false,
       );
       staticFindingsPenalty += finding.weight;
     }
@@ -407,6 +410,7 @@ class PermissionAnalyzer {
         description: tracker.purpose,
         severity: tracker.riskWeight >= 8 ? 'high' : 'medium',
         weight: trackerWeight,
+        includeInSignalPenalty: false,
       );
       trackersPenalty += trackerWeight;
     }
@@ -469,39 +473,6 @@ class PermissionAnalyzer {
           baseInfo.hasInternetAccess ||
           permissionSet.contains('android.permission.INTERNET'),
     );
-  }
-
-  /// Analyze permissions with justification scoring.
-  static Map<String, dynamic> analyzeWithJustification(
-    AppInfo app,
-    List<String> appCapabilities,
-  ) {
-    final analysis = PermissionJustificationService.analyzePermissions(
-      app.permissions,
-      appCapabilities,
-    );
-
-    final justifiedPercentage = app.permissions.isEmpty
-        ? 0
-        : (analysis['justifiedCount'] as int) / app.permissions.length * 100;
-
-    final adjustedRisk = justifiedPercentage > 80
-        ? _reduceRiskLevel(app.riskLevel)
-        : app.riskLevel;
-
-    return {
-      'originalRisk': app.riskLevel,
-      'adjustedRisk': adjustedRisk,
-      'justifiedPercentage': justifiedPercentage.toStringAsFixed(1),
-      'analysis': analysis,
-    };
-  }
-
-  static RiskLevel _reduceRiskLevel(RiskLevel level) {
-    if (level == RiskLevel.critical) return RiskLevel.high;
-    if (level == RiskLevel.high) return RiskLevel.medium;
-    if (level == RiskLevel.medium) return RiskLevel.safe;
-    return RiskLevel.safe;
   }
 
   static List<TrackerInfo> _inferTrackers(AppInfo app) {

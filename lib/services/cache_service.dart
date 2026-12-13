@@ -1,6 +1,7 @@
 import 'package:hive_flutter/hive_flutter.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:permission_scanner/models/app_info.dart';
 import 'package:permission_scanner/models/permission_justification.dart';
 import 'package:permission_scanner/services/app_logger.dart';
@@ -133,11 +134,10 @@ class CacheService {
       if (apps.isEmpty) return;
       final box = await _ensureAppsBoxOpen();
       if (box == null) return;
-      await box.clear();
 
-      // Batch write all apps at once instead of sequential puts
-      // This reduces I/O operations from N to 1
+      // Encode before clearing so an error or concurrent read never leaves an empty cache.
       final batch = await compute(_encodeAppsForCache, apps);
+      await box.clear();
       await box.putAll(batch);
     } catch (e, stackTrace) {
       AppLogger.error('Error saving apps to cache', e, stackTrace);
@@ -203,6 +203,207 @@ class CacheService {
     return cached == null || cached != currentFingerprint;
   }
 
+  // ── Notification & Rating preferences ──────────────────────────────
+
+  static const String _permissionAlertsEnabledKey = 'permission_alerts_enabled';
+  static const String _notificationPromptedKey =
+      'notification_permission_prompted';
+  static const String _firstLaunchAtKey = 'first_launch_at';
+  static const String _launchCountKey = 'launch_count';
+  static const String _ratingStatusKey = 'rating_prompt_status';
+  static const String _ratingLastShownAtKey = 'rating_prompt_last_shown_at';
+  static const String _themeModeKey = 'theme_mode';
+  static const String _watchlistKey = 'watchlist_packages';
+  static const String _onboardingCompletedKey = 'onboarding_completed';
+
+  Future<bool> isPermissionAlertsEnabled() async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      final value = box?.get(_permissionAlertsEnabledKey);
+      if (value == null) return true;
+      return value == 'true';
+    } catch (e, stackTrace) {
+      AppLogger.error('Error reading notification preference', e, stackTrace);
+      return true;
+    }
+  }
+
+  Future<void> setPermissionAlertsEnabled(bool enabled) async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      await box?.put(_permissionAlertsEnabledKey, enabled ? 'true' : 'false');
+    } catch (e, stackTrace) {
+      AppLogger.error('Error saving notification preference', e, stackTrace);
+    }
+  }
+
+  Future<bool> hasPromptedNotificationPermission() async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      return box?.get(_notificationPromptedKey) == 'true';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> markNotificationPermissionPrompted() async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      await box?.put(_notificationPromptedKey, 'true');
+    } catch (e, stackTrace) {
+      AppLogger.error(
+        'Error saving notification prompt flag',
+        e,
+        stackTrace,
+      );
+    }
+  }
+
+  // ── Non-intrusive Play Store rating prompt state ───────────────────
+
+  Future<void> recordAppLaunch({DateTime? now}) async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      if (box == null) return;
+      final timestamp = (now ?? DateTime.now()).toIso8601String();
+      if (box.get(_firstLaunchAtKey) == null) {
+        await box.put(_firstLaunchAtKey, timestamp);
+      }
+      final currentCount = int.tryParse(box.get(_launchCountKey) ?? '0') ?? 0;
+      await box.put(_launchCountKey, '${currentCount + 1}');
+    } catch (e, stackTrace) {
+      AppLogger.error('Error recording app launch', e, stackTrace);
+    }
+  }
+
+  Future<bool> shouldShowRatingPrompt({DateTime? now}) async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      if (box == null) return false;
+
+      final status = box.get(_ratingStatusKey) ?? 'none';
+      if (status == 'rated' || status == 'dismissed') {
+        return false;
+      }
+
+      final currentNow = now ?? DateTime.now();
+      final firstLaunchRaw = box.get(_firstLaunchAtKey);
+      if (firstLaunchRaw == null) return false;
+      final firstLaunch = DateTime.tryParse(firstLaunchRaw);
+      if (firstLaunch == null) return false;
+
+      final launchCount = int.tryParse(box.get(_launchCountKey) ?? '0') ?? 0;
+      // Never show on first use; require at least 3 sessions and 2 days.
+      if (launchCount < 3 || currentNow.difference(firstLaunch).inDays < 2) {
+        return false;
+      }
+
+      if (status == 'later') {
+        final lastShownRaw = box.get(_ratingLastShownAtKey);
+        final lastShown =
+            lastShownRaw != null ? DateTime.tryParse(lastShownRaw) : null;
+        if (lastShown != null &&
+            currentNow.difference(lastShown).inDays < 14) {
+          return false;
+        }
+      }
+
+      return true;
+    } catch (e, stackTrace) {
+      AppLogger.error('Error checking rating prompt eligibility', e, stackTrace);
+      return false;
+    }
+  }
+
+  Future<void> setRatingPromptStatus(String status, {DateTime? now}) async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      if (box == null) return;
+      await box.put(_ratingStatusKey, status);
+      await box.put(
+        _ratingLastShownAtKey,
+        (now ?? DateTime.now()).toIso8601String(),
+      );
+    } catch (e, stackTrace) {
+      AppLogger.error('Error saving rating prompt status', e, stackTrace);
+    }
+  }
+
+  // ── Theme Mode Preference ──────────────────────────────────────────
+
+  Future<ThemeMode> getThemeMode() async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      switch (box?.get(_themeModeKey)) {
+        case 'light':
+          return ThemeMode.light;
+        case 'dark':
+          return ThemeMode.dark;
+        default:
+          return ThemeMode.system;
+      }
+    } catch (_) {
+      return ThemeMode.system;
+    }
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      final value = switch (mode) {
+        ThemeMode.light => 'light',
+        ThemeMode.dark => 'dark',
+        ThemeMode.system => 'system',
+      };
+      await box?.put(_themeModeKey, value);
+    } catch (e, stackTrace) {
+      AppLogger.error('Error saving theme mode', e, stackTrace);
+    }
+  }
+
+  // ── Watchlist / Bookmarked Apps ────────────────────────────────────
+
+  Future<Set<String>> getWatchlistPackages() async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      final raw = box?.get(_watchlistKey);
+      if (raw == null || raw.isEmpty) return {};
+      return Set<String>.from(jsonDecode(raw) as List);
+    } catch (e, stackTrace) {
+      AppLogger.error('Error reading watchlist', e, stackTrace);
+      return {};
+    }
+  }
+
+  Future<void> saveWatchlistPackages(Set<String> packages) async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      await box?.put(_watchlistKey, jsonEncode(packages.toList()));
+    } catch (e, stackTrace) {
+      AppLogger.error('Error saving watchlist', e, stackTrace);
+    }
+  }
+
+  // ── First-Launch Onboarding ────────────────────────────────────────
+
+  Future<bool> hasCompletedOnboarding() async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      return box?.get(_onboardingCompletedKey) == 'true';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> markOnboardingCompleted() async {
+    try {
+      final box = await _ensureMetaBoxOpen();
+      await box?.put(_onboardingCompletedKey, 'true');
+    } catch (e, stackTrace) {
+      AppLogger.error('Error saving onboarding completion', e, stackTrace);
+    }
+  }
+
   // ── Permission history ─────────────────────────────────────────────
 
   Future<void> savePermissionHistory(PermissionHistory history) async {
@@ -224,11 +425,14 @@ class CacheService {
       final box = await _ensureHistoryBoxOpen();
       if (box == null) return [];
       final histories = <PermissionHistory>[];
+      final prefix = '${packageName}_';
       for (final key in box.keys) {
-        if (key.toString().startsWith(packageName)) {
+        if (key.toString().startsWith(prefix)) {
           final jsonStr = box.get(key);
           if (jsonStr != null) {
-            histories.add(PermissionHistory.fromJson(jsonDecode(jsonStr)));
+            try {
+              histories.add(PermissionHistory.fromJson(jsonDecode(jsonStr)));
+            } catch (_) {}
           }
         }
       }
@@ -248,9 +452,10 @@ class CacheService {
       final box = await _ensurePermissionChangesBoxOpen();
       if (box == null) return;
       final batch = <String, String>{};
-      for (final event in events) {
+      for (var i = 0; i < events.length; i++) {
+        final event = events[i];
         final key =
-            '${event.packageName}_${event.detectedAt.millisecondsSinceEpoch}';
+            '${event.packageName}_${event.detectedAt.millisecondsSinceEpoch}_$i';
         batch[key] = jsonEncode(event.toJson());
       }
       await box.putAll(batch);
@@ -283,21 +488,27 @@ class CacheService {
   Future<void> _trimPermissionChangeEvents() async {
     try {
       final box = await _ensurePermissionChangesBoxOpen();
-      if (box == null) return;
-      final events = await getPermissionChangeEvents(limit: 500);
-      if (events.length < 500) return;
-      final keepKeys = events
-          .take(250)
-          .map(
-            (event) =>
-                '${event.packageName}_${event.detectedAt.millisecondsSinceEpoch}',
-          )
-          .toSet();
-      final keysToDelete = box.keys
-          .where((key) => !keepKeys.contains(key.toString()))
-          .toList();
+      if (box == null || box.length < 500) return;
+
+      final entries = <MapEntry<dynamic, DateTime>>[];
+      for (final key in box.keys) {
+        final raw = box.get(key);
+        if (raw == null) continue;
+        try {
+          final decoded = jsonDecode(raw) as Map<String, dynamic>;
+          final dt = DateTime.tryParse(decoded['detectedAt'] as String? ?? '');
+          entries.add(MapEntry(key, dt ?? DateTime.fromMillisecondsSinceEpoch(0)));
+        } catch (_) {
+          entries.add(MapEntry(key, DateTime.fromMillisecondsSinceEpoch(0)));
+        }
+      }
+      if (entries.length < 500) return;
+      entries.sort((a, b) => b.value.compareTo(a.value));
+      final keysToDelete = entries.skip(250).map((e) => e.key).toList();
       await box.deleteAll(keysToDelete);
-    } catch (_) {}
+    } catch (e, stackTrace) {
+      AppLogger.error('Error trimming permission change events', e, stackTrace);
+    }
   }
 
   Future<void> savePermissionJustification(
@@ -338,13 +549,16 @@ class CacheService {
       final box = await _ensureJustificationBoxOpen();
       if (box == null) return [];
       final justifications = <PermissionJustification>[];
+      final prefix = '${packageName}_';
       for (final key in box.keys) {
-        if (key.toString().startsWith(packageName)) {
+        if (key.toString().startsWith(prefix)) {
           final jsonStr = box.get(key);
           if (jsonStr != null) {
-            justifications.add(
-              PermissionJustification.fromJson(jsonDecode(jsonStr)),
-            );
+            try {
+              justifications.add(
+                PermissionJustification.fromJson(jsonDecode(jsonStr)),
+              );
+            } catch (_) {}
           }
         }
       }
@@ -393,23 +607,21 @@ class CacheService {
 
   Future<void> clearAllData() async {
     try {
-      // Clear boxes only if they're open
-      final ops = <Future<dynamic>>[];
       final appsBox = await _ensureAppsBoxOpen();
       final metaBox = await _ensureMetaBoxOpen();
-      if (appsBox != null) ops.add(appsBox.clear());
-      if (metaBox != null) ops.add(metaBox.clear());
-      if (_historyBox?.isOpen ?? false) ops.add(_historyBox!.clear());
-      if (_justificationBox?.isOpen ?? false) {
-        ops.add(_justificationBox!.clear());
-      }
-      if (_capabilitiesBox?.isOpen ?? false) {
-        ops.add(_capabilitiesBox!.clear());
-      }
-      if (_permissionChangesBox?.isOpen ?? false) {
-        ops.add(_permissionChangesBox!.clear());
-      }
-      await Future.wait(ops);
+      final historyBox = await _ensureHistoryBoxOpen();
+      final justificationBox = await _ensureJustificationBoxOpen();
+      final capabilitiesBox = await _ensureCapabilitiesBoxOpen();
+      final changesBox = await _ensurePermissionChangesBoxOpen();
+
+      await Future.wait([
+        if (appsBox != null) appsBox.clear(),
+        if (metaBox != null) metaBox.clear(),
+        if (historyBox != null) historyBox.clear(),
+        if (justificationBox != null) justificationBox.clear(),
+        if (capabilitiesBox != null) capabilitiesBox.clear(),
+        if (changesBox != null) changesBox.clear(),
+      ]);
     } catch (e, stackTrace) {
       AppLogger.error('Error clearing all data', e, stackTrace);
     }

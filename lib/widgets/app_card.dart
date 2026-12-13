@@ -10,14 +10,28 @@ class AppCard extends StatelessWidget {
 
   const AppCard({super.key, required this.app, required this.onTap});
 
+  Color _barColorForRisk(RiskLevel level, AppPalette colors) {
+    switch (level) {
+      case RiskLevel.safe:
+        return colors.riskSafe;
+      case RiskLevel.medium:
+        return colors.riskMedium;
+      case RiskLevel.high:
+        return colors.riskDangerous;
+      case RiskLevel.critical:
+        return colors.riskCritical;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final riskRatio = (100 - app.privacyScore) / 100;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Material(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -26,7 +40,7 @@ class AppCard extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.divider),
+              border: Border.all(color: colors.divider),
             ),
             padding: const EdgeInsets.all(14),
             child: Row(
@@ -37,7 +51,7 @@ class AppCard extends StatelessWidget {
                   child: Container(
                     width: 48,
                     height: 48,
-                    color: AppColors.surfaceVariant,
+                    color: colors.surfaceVariant,
                     child:
                         app.iconPath != null &&
                             app.iconPath!.isNotEmpty &&
@@ -49,16 +63,16 @@ class AppCard extends StatelessWidget {
                             fit: BoxFit.cover,
                             filterQuality: FilterQuality.medium,
                             cacheWidth: 96,
-                            errorBuilder: (_, _, _) => const Icon(
+                            errorBuilder: (_, _, _) => Icon(
                               Icons.apps_rounded,
                               size: 26,
-                              color: AppColors.primary,
+                              color: colors.primary,
                             ),
                           )
-                        : const Icon(
+                        : Icon(
                             Icons.apps_rounded,
                             size: 26,
-                            color: AppColors.primary,
+                            color: colors.primary,
                           ),
                   ),
                 ),
@@ -74,10 +88,10 @@ class AppCard extends StatelessWidget {
                               app.appName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.textDark,
+                                color: colors.textDark,
                               ),
                             ),
                           ),
@@ -90,8 +104,8 @@ class AppCard extends StatelessWidget {
                         app.packageName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textLight,
+                        style: TextStyle(
+                          color: colors.textLight,
                           fontSize: 11,
                         ),
                       ),
@@ -104,15 +118,9 @@ class AppCard extends StatelessWidget {
                               child: LinearProgressIndicator(
                                 value: riskRatio,
                                 minHeight: 4,
-                                backgroundColor: AppColors.divider,
+                                backgroundColor: colors.divider,
                                 valueColor: AlwaysStoppedAnimation(
-                                  riskRatio > 0.6
-                                      ? AppColors.riskCritical
-                                      : riskRatio > 0.35
-                                      ? AppColors.riskDangerous
-                                      : riskRatio > 0.15
-                                      ? AppColors.riskMedium
-                                      : AppColors.riskSafe,
+                                  _barColorForRisk(app.riskLevel, colors),
                                 ),
                               ),
                             ),
@@ -120,8 +128,8 @@ class AppCard extends StatelessWidget {
                           const SizedBox(width: 10),
                           Text(
                             '${app.privacyScore}/100',
-                            style: const TextStyle(
-                              color: AppColors.textLight,
+                            style: TextStyle(
+                              color: colors.textLight,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                             ),
@@ -132,16 +140,16 @@ class AppCard extends StatelessWidget {
                         const SizedBox(height: 6),
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.radar_rounded,
                               size: 13,
-                              color: AppColors.secondary,
+                              color: colors.secondary,
                             ),
                             const SizedBox(width: 4),
                             Text(
                               '${app.trackers.length} tracker SDKs',
-                              style: const TextStyle(
-                                color: AppColors.textLight,
+                              style: TextStyle(
+                                color: colors.textLight,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -153,9 +161,9 @@ class AppCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
-                  color: AppColors.textLight,
+                  color: colors.textLight,
                   size: 18,
                 ),
               ],

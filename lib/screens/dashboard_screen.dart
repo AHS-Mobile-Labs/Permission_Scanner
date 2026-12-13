@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_scanner/main.dart';
 import 'package:permission_scanner/models/app_info.dart';
+import 'package:permission_scanner/screens/about_screen.dart';
 import 'package:permission_scanner/screens/apk_scanner_screen.dart';
 import 'package:permission_scanner/screens/app_compare_screen.dart';
 import 'package:permission_scanner/screens/app_detail_screen.dart';
@@ -11,6 +12,7 @@ import 'package:permission_scanner/services/app_providers.dart';
 import 'package:permission_scanner/utils/app_colors.dart';
 import 'package:permission_scanner/utils/permission_database.dart';
 import 'package:permission_scanner/widgets/risk_badge.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -21,6 +23,35 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   DashboardOverview? _cachedOverview;
+  bool _showRatingCard = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkRatingEligibility();
+  }
+
+  Future<void> _checkRatingEligibility() async {
+    final cache = ref.read(cacheServiceProvider);
+    await cache.init();
+    final eligible = await cache.shouldShowRatingPrompt();
+    if (mounted && eligible) {
+      setState(() => _showRatingCard = true);
+    }
+  }
+
+  Future<void> _handleRatingAction(String status) async {
+    setState(() => _showRatingCard = false);
+    await ref.read(cacheServiceProvider).setRatingPromptStatus(status);
+    if (status == 'rated') {
+      try {
+        await launchUrl(
+          Uri.parse(playStoreUrl),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {}
+    }
+  }
 
   Future<void> _handleRefresh() async {
     await ref.read(installedAppsProvider.notifier).forceRefresh();
@@ -30,6 +61,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (type != null) {
       ref.read(appTypeProvider.notifier).state = type;
     }
+    ref.read(quickFilterProvider.notifier).state = null;
+    ref.read(riskFilterProvider.notifier).state = risk;
     if (risk != null) {
       ref.read(sortOptionProvider.notifier).state = SortOption.risk;
     }
@@ -38,6 +71,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final overviewAsync = ref.watch(dashboardOverviewProvider);
 
     if (overviewAsync.hasValue) _cachedOverview = overviewAsync.value;
@@ -53,10 +87,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.error_outline_rounded,
                     size: 48,
-                    color: AppColors.riskDangerous,
+                    color: colors.riskDangerous,
                   ),
                   const SizedBox(height: 16),
                   const Text(
@@ -67,9 +101,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   Text(
                     '${overviewAsync.error}',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
-                      color: AppColors.textLight,
+                      color: colors.textLight,
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -78,8 +112,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     icon: const Icon(Icons.refresh_rounded),
                     label: const Text('Retry Scan'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
+                      backgroundColor: colors.primary,
+                      foregroundColor: colors.onPrimary,
                     ),
                   ),
                 ],
@@ -88,12 +122,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
         );
       }
-      return _buildSkeleton();
+      return _buildSkeleton(colors);
     }
 
     return RefreshIndicator(
       onRefresh: _handleRefresh,
-      color: AppColors.primary,
+      color: colors.primary,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
@@ -102,14 +136,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             title: const Text('Security Dashboard'),
             actions: [
               if (overviewAsync.isLoading)
-                const Padding(
-                  padding: EdgeInsets.all(16),
+                Padding(
+                  padding: const EdgeInsets.all(16),
                   child: SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: AppColors.primary,
+                      color: colors.primary,
                     ),
                   ),
                 )
@@ -122,12 +156,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ],
           ),
           SliverToBoxAdapter(child: _buildSecuritySummary(overview)),
-          SliverToBoxAdapter(child: _buildQuickActions()),
-          SliverToBoxAdapter(child: _buildLiveMonitoring(overview)),
-          SliverToBoxAdapter(child: _buildTopRiskApps(overview)),
-          SliverToBoxAdapter(child: _buildPermissionBreakdown(overview)),
-          SliverToBoxAdapter(child: _buildTrackerBreakdown(overview)),
-          SliverToBoxAdapter(child: _buildRecentPermissionChanges(overview)),
+          SliverToBoxAdapter(child: _buildQuickActions(colors)),
+          SliverToBoxAdapter(child: _buildLiveMonitoring(colors, overview)),
+          SliverToBoxAdapter(child: _buildWatchlistSection(colors)),
+          SliverToBoxAdapter(child: _buildTopRiskApps(colors, overview)),
+          SliverToBoxAdapter(
+            child: _buildPermissionBreakdown(colors, overview),
+          ),
+          SliverToBoxAdapter(child: _buildTrackerBreakdown(colors, overview)),
+          SliverToBoxAdapter(
+            child: _buildRecentPermissionChanges(colors, overview),
+          ),
+          if (_showRatingCard)
+            SliverToBoxAdapter(child: _buildRatingCard(colors)),
           const SliverPadding(padding: EdgeInsets.only(bottom: 96)),
         ],
       ),
@@ -301,8 +342,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+          Wrap(
+            alignment: WrapAlignment.spaceAround,
+            spacing: 12,
+            runSpacing: 6,
             children: [
               _legendItem(
                 'Safe',
@@ -345,9 +388,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.7),
+                  width: 1,
+                ),
+              ),
             ),
             const SizedBox(width: 5),
             Text(
@@ -366,25 +416,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   // ── Quick Actions ───────────────────────────────────────────────
 
-  Widget _buildQuickActions() {
+  Widget _buildQuickActions(AppPalette colors) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
           Expanded(
             child: _actionCard(
+              colors,
               Icons.refresh_rounded,
               'Rescan',
-              AppColors.primary,
+              colors.primary,
               _handleRefresh,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: _actionCard(
+              colors,
               Icons.upload_file_rounded,
               'Scan APK',
-              AppColors.secondary,
+              colors.primary,
               () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const ApkScannerScreen()),
@@ -394,9 +446,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: _actionCard(
+              colors,
               Icons.compare_arrows_rounded,
               'Compare',
-              const Color(0xFF6366F1),
+              colors.primary,
               () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const AppCompareScreen()),
@@ -406,9 +459,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: _actionCard(
+              colors,
               Icons.tune_rounded,
               'Tools',
-              AppColors.primary,
+              colors.primary,
               () => ref.read(mainNavIndexProvider.notifier).state = 2,
             ),
           ),
@@ -418,13 +472,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Widget _actionCard(
+    AppPalette colors,
     IconData icon,
     String label,
     Color color,
     VoidCallback onTap,
   ) {
     return Material(
-      color: AppColors.cardBackground,
+      color: colors.cardBackground,
       borderRadius: BorderRadius.circular(14),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -433,7 +488,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.divider),
+            border: Border.all(color: colors.divider),
           ),
           child: Column(
             children: [
@@ -449,10 +504,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               const SizedBox(height: 6),
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textDark,
+                  color: colors.textDark,
                 ),
               ),
             ],
@@ -464,35 +519,38 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   // ── Live Monitoring Tiles ───────────────────────────────────────
 
-  Widget _buildLiveMonitoring(DashboardOverview overview) {
+  Widget _buildLiveMonitoring(AppPalette colors, DashboardOverview overview) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
       child: Row(
         children: [
           Expanded(
             child: _metricTile(
+              colors,
               Icons.track_changes_rounded,
               '${overview.totalTrackers}',
               'Trackers Found',
-              AppColors.secondary,
+              colors.secondary,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: _metricTile(
+              colors,
               Icons.autorenew_rounded,
               '${overview.persistentApps}',
               'Background Apps',
-              AppColors.riskMedium,
+              colors.riskMedium,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: _metricTile(
+              colors,
               Icons.security_update_warning_rounded,
               '${overview.recentChanges.length}',
               'Recent Changes',
-              AppColors.primary,
+              colors.primary,
             ),
           ),
         ],
@@ -500,13 +558,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _metricTile(IconData icon, String value, String label, Color color) {
+  Widget _metricTile(
+    AppPalette colors,
+    IconData icon,
+    String value,
+    String label,
+    Color color,
+  ) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -526,8 +590,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textLight,
+            style: TextStyle(
+              color: colors.textLight,
               fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
@@ -537,9 +601,54 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
+  // ── Watchlist ───────────────────────────────────────────────────
+
+  Widget _buildWatchlistSection(AppPalette colors) {
+    final watchlist = ref.watch(watchlistProvider);
+    if (watchlist.isEmpty) return const SizedBox.shrink();
+    final apps = ref.watch(installedAppsProvider).valueOrNull ?? [];
+    final pinnedApps = apps
+        .where((app) => watchlist.contains(app.packageName))
+        .toList();
+    if (pinnedApps.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Watchlist (${pinnedApps.length})',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: colors.textDark,
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  ref.read(riskFilterProvider.notifier).state = null;
+                  ref.read(quickFilterProvider.notifier).state =
+                      AppQuickFilter.watchlist;
+                  ref.read(mainNavIndexProvider.notifier).state = 1;
+                },
+                child: const Text('View All', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ...pinnedApps.take(3).map((app) => _buildAppRow(colors, app)),
+        ],
+      ),
+    );
+  }
+
   // ── Top Apps Needing Review ─────────────────────────────────────
 
-  Widget _buildTopRiskApps(DashboardOverview overview) {
+  Widget _buildTopRiskApps(AppPalette colors, DashboardOverview overview) {
     final topApps = overview.topRiskApps.take(5).toList();
     if (topApps.isEmpty) return const SizedBox.shrink();
 
@@ -551,16 +660,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Apps Needing Review',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.textDark,
+                  color: colors.textDark,
                 ),
               ),
               TextButton(
                 onPressed: () {
+                  ref.read(riskFilterProvider.notifier).state = null;
+                  ref.read(quickFilterProvider.notifier).state = null;
                   ref.read(sortOptionProvider.notifier).state = SortOption.risk;
                   ref.read(mainNavIndexProvider.notifier).state = 1;
                 },
@@ -569,17 +680,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          ...topApps.map((app) => _buildAppRow(app)),
+          ...topApps.map((app) => _buildAppRow(colors, app)),
         ],
       ),
     );
   }
 
-  Widget _buildAppRow(AppInfo app) {
+  Widget _buildAppRow(AppPalette colors, AppInfo app) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -593,7 +704,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.divider),
+              border: Border.all(color: colors.divider),
             ),
             child: Row(
               children: [
@@ -602,7 +713,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   child: Container(
                     width: 40,
                     height: 40,
-                    color: AppColors.surfaceVariant,
+                    color: colors.surfaceVariant,
                     child:
                         app.iconPath != null &&
                             app.iconPath!.isNotEmpty &&
@@ -612,16 +723,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             width: 40,
                             height: 40,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const Icon(
+                            errorBuilder: (_, _, _) => Icon(
                               Icons.apps_rounded,
                               size: 20,
-                              color: AppColors.primary,
+                              color: colors.primary,
                             ),
                           )
-                        : const Icon(
+                        : Icon(
                             Icons.apps_rounded,
                             size: 20,
-                            color: AppColors.primary,
+                            color: colors.primary,
                           ),
                   ),
                 ),
@@ -634,10 +745,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         app.appName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.textDark,
+                          color: colors.textDark,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -645,23 +756,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         '${app.dangerousPermissionCount} sensitive permissions · ${app.installSource}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: AppColors.textLight,
+                          color: colors.textLight,
                         ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
-                RiskBadge(riskLevel: app.riskLevel, compact: true),
+                Flexible(
+                  flex: 0,
+                  child: RiskBadge(riskLevel: app.riskLevel, compact: true),
+                ),
                 const SizedBox(width: 8),
                 Text(
-                  '${app.privacyScore}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textDark,
+                  '${app.privacyScore}/100',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textLight,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -674,7 +789,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   // ── Permission Breakdown ────────────────────────────────────────
 
-  Widget _buildPermissionBreakdown(DashboardOverview overview) {
+  Widget _buildPermissionBreakdown(
+    AppPalette colors,
+    DashboardOverview overview,
+  ) {
     if (overview.permissionUsage.isEmpty) return const SizedBox.shrink();
 
     final sorted = overview.permissionUsage.entries.toList()
@@ -686,12 +804,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Sensitive Permission Exposure',
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w800,
-              color: AppColors.textDark,
+              color: colors.textDark,
             ),
           ),
           const SizedBox(height: 10),
@@ -707,23 +825,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.riskDangerousContainer,
+                  color: colors.riskDangerousContainer,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.shield_rounded,
                       size: 13,
-                      color: AppColors.riskDangerous,
+                      color: colors.riskDangerous,
                     ),
                     const SizedBox(width: 5),
                     Text(
                       '$name · ${entry.value}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: AppColors.riskDangerous,
+                        color: colors.riskDangerous,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -739,7 +857,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   // ── Tracker Detection Breakdown ─────────────────────────────────
 
-  Widget _buildTrackerBreakdown(DashboardOverview overview) {
+  Widget _buildTrackerBreakdown(
+    AppPalette colors,
+    DashboardOverview overview,
+  ) {
     if (overview.trackerUsage.isEmpty) return const SizedBox.shrink();
     final sorted = overview.trackerUsage.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -751,19 +872,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.cardBackground,
+          color: colors.cardBackground,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.divider),
+          border: Border.all(color: colors.divider),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Trackers & Analytics SDKs',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
-                color: AppColors.textDark,
+                color: colors.textDark,
               ),
             ),
             const SizedBox(height: 12),
@@ -781,8 +902,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             entry.key,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textDark,
+                            style: TextStyle(
+                              color: colors.textDark,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -790,8 +911,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         ),
                         Text(
                           '${entry.value} apps',
-                          style: const TextStyle(
-                            color: AppColors.textLight,
+                          style: TextStyle(
+                            color: colors.textLight,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),
@@ -804,9 +925,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       child: LinearProgressIndicator(
                         value: value,
                         minHeight: 6,
-                        backgroundColor: AppColors.surfaceVariant,
-                        valueColor: const AlwaysStoppedAnimation(
-                          AppColors.secondary,
+                        backgroundColor: colors.surfaceVariant,
+                        valueColor: AlwaysStoppedAnimation(
+                          colors.secondary,
                         ),
                       ),
                     ),
@@ -822,7 +943,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   // ── Recent Permission Changes ───────────────────────────────────
 
-  Widget _buildRecentPermissionChanges(DashboardOverview overview) {
+  Widget _buildRecentPermissionChanges(
+    AppPalette colors,
+    DashboardOverview overview,
+  ) {
     if (overview.recentChanges.isEmpty) return const SizedBox.shrink();
 
     return Padding(
@@ -830,19 +954,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.cardBackground,
+          color: colors.cardBackground,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.divider),
+          border: Border.all(color: colors.divider),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Recent Permission Changes',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
-                color: AppColors.textDark,
+                color: colors.textDark,
               ),
             ),
             const SizedBox(height: 12),
@@ -860,9 +984,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.notification_important_rounded,
-                      color: AppColors.primary,
+                      color: colors.primary,
                       size: 18,
                     ),
                     const SizedBox(width: 10),
@@ -872,8 +996,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         children: [
                           Text(
                             event.appName,
-                            style: const TextStyle(
-                              color: AppColors.textDark,
+                            style: TextStyle(
+                              color: colors.textDark,
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
                             ),
@@ -883,8 +1007,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             added.isEmpty
                                 ? 'Removed ${event.removedPermissions.length} permissions'
                                 : 'Added $added',
-                            style: const TextStyle(
-                              color: AppColors.textLight,
+                            style: TextStyle(
+                              color: colors.textLight,
                               fontSize: 11,
                               height: 1.25,
                             ),
@@ -903,21 +1027,111 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
+  // ── Non-intrusive Play Store Rating Card ────────────────────────
+
+  Widget _buildRatingCard(AppPalette colors) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colors.cardBackground,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colors.divider),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.star_outline_rounded,
+                  color: colors.primary,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Finding Permission Scanner useful?',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: colors.textDark,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => _handleRatingAction('dismissed'),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: colors.textLight,
+                  ),
+                  tooltip: 'Dismiss',
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'A quick rating on Google Play helps others discover an offline, open-source privacy tool.',
+              style: TextStyle(
+                fontSize: 12,
+                color: colors.textLight,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton(
+                  onPressed: () => _handleRatingAction('rated'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                  ),
+                  child: const Text('Rate on Play Store'),
+                ),
+                TextButton(
+                  onPressed: () => _handleRatingAction('later'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.textMedium,
+                  ),
+                  child: const Text('Maybe later'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ── Skeleton Placeholder ────────────────────────────────────────
 
-  Widget _buildSkeleton() {
+  Widget _buildSkeleton(AppPalette colors) {
     return Scaffold(
       appBar: AppBar(title: const Text('Security Dashboard')),
-      body: const Center(
+      body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(color: AppColors.primary),
-            SizedBox(height: 16),
+            CircularProgressIndicator(color: colors.primary),
+            const SizedBox(height: 16),
             Text(
               'Loading security metrics...',
               style: TextStyle(
-                color: AppColors.textLight,
+                color: colors.textLight,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),

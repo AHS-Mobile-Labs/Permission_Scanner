@@ -63,7 +63,8 @@ class PermissionScannerService {
 
   Future<String?> exportPdfReport(String reportJson) async {
     try {
-      await _requestLegacyDownloadPermission();
+      final permitted = await _requestLegacyDownloadPermission();
+      if (!permitted) return null;
       final path = await platform
           .invokeMethod<String>('exportPdfReport', {'reportJson': reportJson})
           .timeout(const Duration(seconds: 25));
@@ -76,7 +77,8 @@ class PermissionScannerService {
 
   Future<String?> exportJsonReport(String reportJson) async {
     try {
-      await _requestLegacyDownloadPermission();
+      final permitted = await _requestLegacyDownloadPermission();
+      if (!permitted) return null;
       final path = await platform
           .invokeMethod<String>('exportJsonReport', {'reportJson': reportJson})
           .timeout(const Duration(seconds: 25));
@@ -87,11 +89,56 @@ class PermissionScannerService {
     }
   }
 
-  Future<void> _requestLegacyDownloadPermission() async {
+  Future<String?> exportCsvReport(String csvContent) async {
     try {
-      await Permission.storage.request();
+      final permitted = await _requestLegacyDownloadPermission();
+      if (!permitted) return null;
+      final path = await platform
+          .invokeMethod<String>('exportCsvReport', {'csvContent': csvContent})
+          .timeout(const Duration(seconds: 25));
+      return path;
+    } catch (e, stackTrace) {
+      AppLogger.error('Error exporting CSV report', e, stackTrace);
+      return null;
+    }
+  }
+
+  Future<bool> openAppInfoSettings(String packageName) async {
+    try {
+      final opened = await platform
+          .invokeMethod<bool>('openAppSettings', {'packageName': packageName})
+          .timeout(const Duration(seconds: 5));
+      return opened ?? false;
+    } catch (e, stackTrace) {
+      AppLogger.error('Error opening app settings', e, stackTrace);
+      return false;
+    }
+  }
+
+  Future<bool> uninstallApp(String packageName) async {
+    try {
+      final started = await platform
+          .invokeMethod<bool>('uninstallApp', {'packageName': packageName})
+          .timeout(const Duration(seconds: 5));
+      return started ?? false;
+    } catch (e, stackTrace) {
+      AppLogger.error('Error launching uninstall', e, stackTrace);
+      return false;
+    }
+  }
+
+  Future<bool> _requestLegacyDownloadPermission() async {
+    try {
+      final sdkInt = await platform
+          .invokeMethod<int>('getAndroidSdkInt')
+          .timeout(const Duration(seconds: 3));
+      // Android 10 (API 29+) writes to MediaStore.Downloads without storage permission.
+      if (sdkInt != null && sdkInt >= 29) return true;
+      final status = await Permission.storage.request();
+      return status.isGranted;
     } catch (e, stackTrace) {
       AppLogger.error('Error requesting storage permission', e, stackTrace);
+      return false;
     }
   }
 

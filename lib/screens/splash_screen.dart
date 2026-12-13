@@ -4,9 +4,7 @@ import 'package:permission_scanner/utils/app_colors.dart';
 import 'package:permission_scanner/services/app_providers.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
-  final VoidCallback? onSkip;
-
-  const SplashScreen({super.key, this.onSkip});
+  const SplashScreen({super.key});
 
   @override
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
@@ -16,7 +14,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
-  bool _showSkipButton = false;
 
   @override
   void initState() {
@@ -28,13 +25,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     _pulseAnimation = Tween<double>(begin: 0.95, end: 1.05).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
-
-    // Show skip button after 3 seconds if still loading
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) {
-        setState(() => _showSkipButton = true);
-      }
-    });
   }
 
   @override
@@ -43,20 +33,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     super.dispose();
   }
 
-  void _handleSkip() {
-    // Dismiss skip button
-    setState(() => _showSkipButton = false);
-    // Notify parent to skip loading
-    widget.onSkip?.call();
-  }
-
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     // Watch the loading progress provider
     final loadingProgress = ref.watch(loadingProgressProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: colors.background,
       body: Stack(
         children: [
           // Main loading content
@@ -74,7 +58,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                       borderRadius: BorderRadius.circular(22),
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.3),
+                          color: colors.primary.withValues(alpha: 0.3),
                           blurRadius: 24,
                           offset: const Offset(0, 8),
                         ),
@@ -94,12 +78,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                 const SizedBox(height: 28),
 
                 // App Title
-                const Text(
+                Text(
                   'Permission Scanner',
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textDark,
+                    color: colors.textDark,
                     letterSpacing: 0,
                   ),
                 ),
@@ -111,7 +95,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.textLight,
+                    color: colors.textLight,
                     letterSpacing: 0.3,
                   ),
                 ),
@@ -125,9 +109,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                   child: Text(
                     loadingProgress.message,
                     key: ValueKey(loadingProgress.message),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
-                      color: AppColors.textLight,
+                      color: colors.textLight,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -152,8 +136,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: isCompleted || isActive
-                                  ? AppColors.primary
-                                  : AppColors.divider,
+                                  ? colors.primary
+                                  : colors.divider,
                             ),
                           );
                         }),
@@ -176,17 +160,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                                 child: LinearProgressIndicator(
                                   value: value > 0 ? value : null,
                                   minHeight: 4,
-                                  color: AppColors.primary,
-                                  backgroundColor: AppColors.divider,
+                                  color: colors.primary,
+                                  backgroundColor: colors.divider,
                                 ),
                               ),
                               if (value > 0) ...[
                                 const SizedBox(height: 10),
                                 Text(
                                   '${(value * 100).toInt()}%',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: AppColors.textLight,
+                                    color: colors.textLight,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -201,46 +185,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
               ],
             ),
           ),
-
-          // Skip Button - Appears after 3 seconds if still loading
-          if (_showSkipButton && !loadingProgress.isComplete)
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 16,
-              right: 16,
-              child: AnimatedOpacity(
-                opacity: 1.0,
-                duration: const Duration(milliseconds: 400),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: _handleSkip,
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.3),
-                          width: 1,
-                        ),
-                      ),
-                      child: const Text(
-                        'Skip',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );

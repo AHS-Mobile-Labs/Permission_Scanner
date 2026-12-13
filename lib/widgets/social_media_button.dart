@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:permission_scanner/utils/app_colors.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class SocialMediaButton extends StatelessWidget {
@@ -31,35 +32,54 @@ class SocialMediaButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: _launchURL,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: backgroundColor ?? const Color(0xFFF5F5F5),
+    final colors = AppColors.of(context);
+    return Semantics(
+      button: true,
+      label: label,
+      child: Material(
+        color: backgroundColor ?? colors.surfaceVariant,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _launchURL,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: iconColor ?? const Color(0xFF334155)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF334155),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.divider, width: 1),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 28,
+                  child: Icon(
+                    icon,
+                    size: 18,
+                    color: iconColor ?? colors.textMedium,
+                  ),
                 ),
-              ),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: colors.textDark,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.arrow_outward_rounded,
+                  size: 16,
+                  color: colors.textLight,
+                ),
+              ],
             ),
-            const Icon(
-              Icons.arrow_outward_rounded,
-              size: 16,
-              color: Color(0xFF94A3B8),
-            ),
-          ],
+          ),
         ),
       ),
     );

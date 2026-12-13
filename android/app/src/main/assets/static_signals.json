@@ -1,0 +1,180 @@
+{
+  "packerPatterns": [
+    "jiagu",
+    "secneo",
+    "bangcle",
+    "ijiami",
+    "libprotect",
+    "libshell",
+    "360jiagu"
+  ],
+  "staticSignals": [
+    {
+      "id": "dynamic_code_loading",
+      "title": "Dynamic code loading",
+      "description": "The APK references APIs that can load code at runtime. This may be legitimate for plugin systems, but it can also hide behavior from static review.",
+      "severity": "high",
+      "weight": 14,
+      "categoryLabel": "DexClassLoader or related class loader",
+      "patterns": [
+        "dalvik/system/dexclassloader",
+        "dalvik/system/pathclassloader",
+        "dalvik/system/inmemorydexclassloader",
+        "dexclassloader",
+        "loadclass"
+      ]
+    },
+    {
+      "id": "runtime_command_execution",
+      "title": "Runtime command execution",
+      "description": "The APK references command execution APIs or shell paths. Apps that run system commands deserve careful review.",
+      "severity": "high",
+      "weight": 12,
+      "categoryLabel": "Runtime.exec, ProcessBuilder, or shell command path",
+      "patterns": [
+        "java/lang/runtime",
+        "runtime.exec",
+        "processbuilder",
+        "/system/bin/sh",
+        "/system/xbin/su",
+        "/system/bin/su"
+      ]
+    },
+    {
+      "id": "reflection",
+      "title": "Reflection-heavy code",
+      "description": "The APK references reflection APIs that can hide which methods are called until runtime.",
+      "severity": "medium",
+      "weight": 6,
+      "categoryLabel": "Java reflection API",
+      "patterns": [
+        "java/lang/reflect",
+        "class.forname",
+        "class;->forname",
+        "method.invoke",
+        "getdeclaredmethod"
+      ]
+    },
+    {
+      "id": "native_code_loading",
+      "title": "Native code loading",
+      "description": "The APK references native library loading. Native code is common, but it is harder to explain from Android permissions alone.",
+      "severity": "medium",
+      "weight": 5,
+      "categoryLabel": "System.loadLibrary or dlopen",
+      "patterns": [
+        "system.loadlibrary",
+        "system;->loadlibrary",
+        "loadlibrary",
+        "dlopen"
+      ]
+    },
+    {
+      "id": "accessibility_automation",
+      "title": "Accessibility automation APIs",
+      "description": "The APK references APIs that can inspect the screen or automate user actions when paired with accessibility access.",
+      "severity": "critical",
+      "weight": 18,
+      "categoryLabel": "AccessibilityService automation API",
+      "patterns": [
+        "android/accessibilityservice/accessibilityservice",
+        "dispatchgesture",
+        "performglobalaction",
+        "accessibilitynodeinfo"
+      ]
+    },
+    {
+      "id": "screen_capture",
+      "title": "Screen capture APIs",
+      "description": "The APK references Android screen capture APIs. This can expose visible app content if the user grants capture access.",
+      "severity": "high",
+      "weight": 12,
+      "categoryLabel": "MediaProjection screen capture API",
+      "patterns": [
+        "mediaprojectionmanager",
+        "mediaprojection",
+        "createscreencaptureintent",
+        "virtualdisplay"
+      ]
+    },
+    {
+      "id": "clipboard_access",
+      "title": "Clipboard access APIs",
+      "description": "The APK references clipboard APIs, which may expose copied codes, addresses, or other sensitive text.",
+      "severity": "medium",
+      "weight": 6,
+      "categoryLabel": "ClipboardManager API",
+      "patterns": [
+        "clipboardmanager",
+        "getprimaryclip",
+        "setprimaryclip"
+      ]
+    },
+    {
+      "id": "device_identifier_collection",
+      "title": "Device identifier collection",
+      "description": "The APK references APIs commonly used to collect persistent device or subscriber identifiers.",
+      "severity": "high",
+      "weight": 10,
+      "categoryLabel": "Device or subscriber identifier API",
+      "patterns": [
+        "getdeviceid",
+        "getimei",
+        "getsubscriberid",
+        "android_id",
+        "settings$secure"
+      ]
+    },
+    {
+      "id": "package_installation",
+      "title": "Package installation APIs",
+      "description": "The APK references installer APIs that can request or manage app installation flows.",
+      "severity": "high",
+      "weight": 10,
+      "categoryLabel": "PackageInstaller or install intent",
+      "patterns": [
+        "packageinstaller",
+        "request_install_packages",
+        "action_install_package"
+      ]
+    },
+    {
+      "id": "sms_interception",
+      "title": "SMS interception APIs",
+      "description": "The APK references SMS handling APIs that can read, send, receive, or suppress message broadcasts.",
+      "severity": "critical",
+      "weight": 16,
+      "categoryLabel": "SMS receiver or SMS manager API",
+      "patterns": [
+        "sms_received",
+        "smsmanager",
+        "abortbroadcast",
+        "receivesms"
+      ]
+    },
+    {
+      "id": "notification_listener",
+      "title": "Notification listener APIs",
+      "description": "The APK references notification listener APIs that can read notifications when enabled by the user.",
+      "severity": "high",
+      "weight": 10,
+      "categoryLabel": "NotificationListenerService API",
+      "patterns": [
+        "notificationlistenerservice",
+        "bind_notification_listener_service"
+      ]
+    },
+    {
+      "id": "vpn_service",
+      "title": "VPN service APIs",
+      "description": "The APK references VPN service APIs. VPN apps can observe network routing metadata when enabled.",
+      "severity": "high",
+      "weight": 10,
+      "categoryLabel": "VpnService API",
+      "patterns": [
+        "vpnservice",
+        "bind_vpn_service"
+      ]
+    }
+  ]
+}

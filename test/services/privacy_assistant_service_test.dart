@@ -39,6 +39,11 @@ void main() {
       expect(answer.toLowerCase(), contains('camera'));
     });
 
+    test('answerQuestion routes nearby inquiries to Bluetooth/Nearby Devices', () {
+      final answer = PrivacyAssistantService.answerQuestion(testApp, 'does it scan nearby devices?');
+      expect(answer.toLowerCase(), contains('nearby'));
+    });
+
     test('answerQuestion explains tracker details when asked', () {
       final answer = PrivacyAssistantService.answerQuestion(testApp, 'are there any trackers?');
       expect(answer, contains('Google AdMob'));

@@ -2,11 +2,12 @@ class PermissionJustificationService {
   // Map of app capabilities to required permissions
   static const Map<String, List<String>> capabilityToPermissions = {
     'Take Photos': ['android.permission.CAMERA'],
-    'Record Audio': [
-      'android.permission.RECORD_AUDIO',
-      'android.permission.MICROPHONE',
+    'Record Audio': ['android.permission.RECORD_AUDIO'],
+    'Access Photos': [
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.READ_MEDIA_IMAGES',
+      'android.permission.READ_MEDIA_VIDEO',
     ],
-    'Access Photos': ['android.permission.READ_EXTERNAL_STORAGE'],
     'Access Location': [
       'android.permission.ACCESS_FINE_LOCATION',
       'android.permission.ACCESS_COARSE_LOCATION',
@@ -26,10 +27,15 @@ class PermissionJustificationService {
       'android.permission.READ_CALL_LOG',
       'android.permission.READ_PHONE_STATE',
     ],
-    'Use Bluetooth': ['android.permission.BLUETOOTH'],
+    'Use Bluetooth': [
+      'android.permission.BLUETOOTH',
+      'android.permission.BLUETOOTH_SCAN',
+      'android.permission.BLUETOOTH_CONNECT',
+    ],
     'Access Files': [
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.READ_MEDIA_AUDIO',
     ],
   };
 

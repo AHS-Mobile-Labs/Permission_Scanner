@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.StrictMode
+import android.provider.Settings
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -25,7 +26,7 @@ class MainActivity : FlutterActivity() {
     private val APK_PICK_REQUEST = 4812
     private val mainHandler = Handler(Looper.getMainLooper())
     private val workerThreadId = AtomicInteger(0)
-    private val scannerExecutor = Executors.newFixedThreadPool(2) { runnable ->
+    private val scannerExecutor = Executors.newFixedThreadPool(4) { runnable ->
         Thread(runnable, "permission-scanner-${workerThreadId.incrementAndGet()}").apply {
             priority = Thread.NORM_PRIORITY - 1
         }
@@ -35,6 +36,7 @@ class MainActivity : FlutterActivity() {
             priority = Thread.NORM_PRIORITY - 1
         }
     }
+    private val permissionScanner by lazy { PermissionScanner(applicationContext) }
     private var pendingApkPickResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,13 +53,13 @@ class MainActivity : FlutterActivity() {
                     val deepScan = call.argument<Boolean>("deepScan") ?: false
                     val timeoutMs = if (deepScan) 120_000L else 45_000L
                     runScannerTask(result, "PERMISSION_ERROR", timeoutMs) {
-                        PermissionScanner(applicationContext)
+                        permissionScanner
                             .getInstalledAppsWithPermissions(deepScan = deepScan)
                     }
                 }
                 "getAppsFingerprint" -> {
                     runScannerTask(result, "FINGERPRINT_ERROR", 12_000L) {
-                        PermissionScanner(applicationContext).getAppsFingerprint()
+                        permissionScanner.getAppsFingerprint()
                     }
                 }
                 "pickApkFile" -> {
@@ -84,7 +86,7 @@ class MainActivity : FlutterActivity() {
                 "scanApk" -> {
                     val uri = call.argument<String>("uri") ?: ""
                     runScannerTask(result, "APK_SCAN_ERROR", 60_000L) {
-                        val json = PermissionScanner(applicationContext).scanApk(uri)
+                        val json = permissionScanner.scanApk(uri)
                         if (json.isEmpty()) {
                             throw IllegalArgumentException("Unable to parse APK. The file may be corrupt, inaccessible, or missing metadata.")
                         }
@@ -94,13 +96,54 @@ class MainActivity : FlutterActivity() {
                 "exportPdfReport" -> {
                     val reportJson = call.argument<String>("reportJson") ?: "{}"
                     runScannerTask(result, "PDF_EXPORT_ERROR", 20_000L) {
-                        PermissionScanner(applicationContext).exportPdfReport(reportJson)
+                        permissionScanner.exportPdfReport(reportJson)
                     }
                 }
                 "exportJsonReport" -> {
                     val reportJson = call.argument<String>("reportJson") ?: "{}"
                     runScannerTask(result, "JSON_EXPORT_ERROR", 20_000L) {
-                        PermissionScanner(applicationContext).exportJsonReport(reportJson)
+                        permissionScanner.exportJsonReport(reportJson)
+                    }
+                }
+                "exportCsvReport" -> {
+                    val csvContent = call.argument<String>("csvContent") ?: ""
+                    runScannerTask(result, "CSV_EXPORT_ERROR", 20_000L) {
+                        permissionScanner.exportCsvReport(csvContent)
+                    }
+                }
+                "openAppSettings" -> {
+                    try {
+                        val packageName = call.argument<String>("packageName") ?: ""
+                        if (packageName.isEmpty()) {
+                            result.error("INVALID_ARGS", "packageName is required", null)
+                            return@setMethodCallHandler
+                        }
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", packageName, null)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("APP_SETTINGS_ERROR", e.message, null)
+                    }
+                }
+                "uninstallApp" -> {
+                    try {
+                        val packageName = call.argument<String>("packageName") ?: ""
+                        if (packageName.isEmpty()) {
+                            result.error("INVALID_ARGS", "packageName is required", null)
+                            return@setMethodCallHandler
+                        }
+                        val intent = Intent(Intent.ACTION_DELETE).apply {
+                            data = Uri.parse("package:$packageName")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        Log.e("PermissionScanner", "Failed to launch uninstall", e)
+                        result.error("UNINSTALL_ERROR", e.message, null)
                     }
                 }
                 "shareText" -> {
@@ -120,9 +163,12 @@ class MainActivity : FlutterActivity() {
                 }
                 "clearIconCache" -> {
                     runScannerTask(result, "CACHE_CLEAR_ERROR", 10_000L) {
-                        PermissionScanner(applicationContext).clearIconCache()
+                        permissionScanner.clearIconCache()
                         null
                     }
+                }
+                "getAndroidSdkInt" -> {
+                    result.success(android.os.Build.VERSION.SDK_INT)
                 }
                 else -> result.notImplemented()
             }
@@ -205,6 +251,7 @@ class MainActivity : FlutterActivity() {
         } catch (throwable: Throwable) {
             Log.e("PermissionScanner", "Unable to schedule scanner task", throwable)
             if (delivered.compareAndSet(false, true)) {
+                timeoutRef.get()?.cancel(false)
                 result.error(errorCode, throwable.message, null)
             }
         }

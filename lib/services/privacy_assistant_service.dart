@@ -10,7 +10,10 @@ class PrivacyAssistantService {
     if (lower.contains('camera')) {
       return _explainPermission(app, 'android.permission.CAMERA');
     }
-    if (lower.contains('location') || lower.contains('nearby')) {
+    if (lower.contains('bluetooth') || lower.contains('nearby')) {
+      return _explainPermission(app, 'android.permission.BLUETOOTH_CONNECT');
+    }
+    if (lower.contains('location')) {
       return _explainPermission(app, 'android.permission.ACCESS_FINE_LOCATION');
     }
     if (lower.contains('contacts')) {
@@ -18,6 +21,48 @@ class PrivacyAssistantService {
     }
     if (lower.contains('sms') || lower.contains('message')) {
       return _explainPermission(app, 'android.permission.READ_SMS');
+    }
+    if (lower.contains('storage') ||
+        lower.contains('file') ||
+        lower.contains('photo') ||
+        lower.contains('media')) {
+      if (app.permissions.contains('android.permission.MANAGE_EXTERNAL_STORAGE')) {
+        return _explainPermission(
+          app,
+          'android.permission.MANAGE_EXTERNAL_STORAGE',
+        );
+      }
+      return _explainPermission(app, 'android.permission.READ_EXTERNAL_STORAGE');
+    }
+    if (lower.contains('phone') || lower.contains('call')) {
+      if (app.permissions.contains('android.permission.READ_CALL_LOG')) {
+        return _explainPermission(app, 'android.permission.READ_CALL_LOG');
+      }
+      return _explainPermission(app, 'android.permission.READ_PHONE_STATE');
+    }
+    if (lower.contains('calendar')) {
+      return _explainPermission(app, 'android.permission.READ_CALENDAR');
+    }
+    if (lower.contains('accessibility')) {
+      return app.declaresAccessibilityService
+          ? '${app.appName} declares an AccessibilityService, which can inspect screen content or automate actions if enabled in Android Settings.'
+          : '${app.appName} does not declare an AccessibilityService.';
+    }
+    if (lower.contains('overlay') || lower.contains('draw over')) {
+      return app.requestsOverlayPermission
+          ? '${app.appName} requests display-over-other-apps (SYSTEM_ALERT_WINDOW), allowing floating UI above other apps.'
+          : '${app.appName} does not request display-over-other-apps permission.';
+    }
+    if (lower.contains('background') || lower.contains('boot')) {
+      final flags = <String>[
+        if (app.runsAtBoot) 'runs at device boot',
+        if (app.usesForegroundService) 'uses a foreground service',
+        if (app.requestsBatteryOptimizationBypass)
+          'requests battery optimization bypass',
+      ];
+      return flags.isEmpty
+          ? '${app.appName} does not declare persistent background execution signals.'
+          : '${app.appName} ${flags.join(', ')}.';
     }
     if (lower.contains('tracker') || lower.contains('analytics')) {
       if (app.trackers.isEmpty) {

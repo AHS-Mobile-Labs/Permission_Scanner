@@ -2,19 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_scanner/utils/app_colors.dart';
 
-class PrivacyPolicyScreen extends StatelessWidget {
+class PrivacyPolicyScreen extends StatefulWidget {
   const PrivacyPolicyScreen({super.key});
 
-  Future<String> _loadPolicy() {
-    return rootBundle.loadString('privacypolicy.txt');
+  @override
+  State<PrivacyPolicyScreen> createState() => _PrivacyPolicyScreenState();
+}
+
+class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
+  late final Future<String> _policyFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _policyFuture = rootBundle.loadString('privacypolicy.txt');
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Privacy Policy')),
       body: FutureBuilder<String>(
-        future: _loadPolicy(),
+        future: _policyFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
@@ -27,8 +37,8 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 child: Text(
                   'Unable to load privacy policy.\n${snapshot.error}',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.textLight,
+                  style: TextStyle(
+                    color: colors.textLight,
                     fontSize: 14,
                     height: 1.5,
                   ),
@@ -44,17 +54,17 @@ class PrivacyPolicyScreen extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: AppColors.cardBackground,
+                color: colors.cardBackground,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.divider),
+                border: Border.all(color: colors.divider),
               ),
               child: SelectableText(
                 policy,
-                style: const TextStyle(
-                  color: AppColors.textDark,
+                style: TextStyle(
+                  color: colors.textDark,
                   fontSize: 13,
                   height: 1.6,
-                  fontFeatures: [FontFeature.tabularFigures()],
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),

@@ -28,34 +28,67 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
 
   Future<void> _pickAndScan() async {
     setState(() => _scanning = true);
-    final scanned = await PermissionScannerService().pickAndScanApk();
-    final enriched = scanned == null
-        ? null
-        : await compute(_enrichApk, scanned);
-    if (!mounted) return;
-    setState(() {
-      _result = enriched;
-      _scanning = false;
-    });
+    try {
+      final scanned = await PermissionScannerService().pickAndScanApk();
+      final enriched = scanned == null
+          ? null
+          : await compute(_enrichApk, scanned);
+      if (!mounted) return;
+      setState(() {
+        _result = enriched;
+      });
+      if (enriched == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No APK selected or unable to parse APK.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('APK scan failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _scanning = false);
+      }
+    }
   }
 
   Future<void> _scanPath() async {
     final path = _pathController.text.trim();
     if (path.isEmpty) return;
     setState(() => _scanning = true);
-    final scanned = await PermissionScannerService().scanApk(path);
-    final enriched = scanned == null
-        ? null
-        : await compute(_enrichApk, scanned);
-    if (!mounted) return;
-    setState(() {
-      _result = enriched;
-      _scanning = false;
-    });
+    try {
+      final scanned = await PermissionScannerService().scanApk(path);
+      final enriched = scanned == null
+          ? null
+          : await compute(_enrichApk, scanned);
+      if (!mounted) return;
+      setState(() {
+        _result = enriched;
+      });
+      if (enriched == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not read APK at that path.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('APK scan failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _scanning = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('APK Scanner')),
       body: ListView(
@@ -64,26 +97,26 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: AppColors.cardBackground,
+              color: colors.cardBackground,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.divider),
+              border: Border.all(color: colors.divider),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Scan before install',
                   style: TextStyle(
-                    color: AppColors.textDark,
+                    color: colors.textDark,
                     fontSize: 18,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Analyze declared permissions, tracker signatures, bytecode packing, overlays, and background behavior heuristics before installing an APK.',
                   style: TextStyle(
-                    color: AppColors.textLight,
+                    color: colors.textLight,
                     fontSize: 12,
                     height: 1.35,
                   ),
@@ -103,6 +136,7 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _pathController,
+                  onSubmitted: _scanning ? null : (_) => _scanPath(),
                   decoration: InputDecoration(
                     hintText: '/storage/emulated/0/Download/app.apk',
                     suffixIcon: IconButton(
@@ -119,13 +153,13 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          if (_result != null) _resultCard(_result!),
+          if (_result != null) _resultCard(colors, _result!),
         ],
       ),
     );
   }
 
-  Widget _resultCard(AppInfo app) {
+  Widget _resultCard(AppPalette colors, AppInfo app) {
     final dangerousPermissionsFound = app.permissions
         .where((permission) => dangerousPermissions.contains(permission))
         .toList();
@@ -140,9 +174,9 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -152,8 +186,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
               Expanded(
                 child: Text(
                   app.appName,
-                  style: const TextStyle(
-                    color: AppColors.textDark,
+                  style: TextStyle(
+                    color: colors.textDark,
                     fontSize: 17,
                     fontWeight: FontWeight.w900,
                   ),
@@ -165,43 +199,45 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
           const SizedBox(height: 4),
           Text(
             app.packageName,
-            style: const TextStyle(color: AppColors.textLight, fontSize: 12),
+            style: TextStyle(color: colors.textLight, fontSize: 12),
           ),
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _chip('${app.privacyScore}/100 score', AppColors.primary),
+              _chip('${app.privacyScore}/100 score', colors.primary),
               _chip(
                 '${app.dangerousPermissionCount} dangerous',
-                AppColors.riskDangerous,
+                colors.riskDangerous,
               ),
-              _chip('${app.trackers.length} SDKs', AppColors.secondary),
+              _chip('${app.trackers.length} SDKs', colors.secondary),
               if (app.usesKnownPacker)
-                _chip('Packed APK', AppColors.riskMedium),
+                _chip('Packed APK', colors.riskMedium),
               if (app.requestsOverlayPermission)
-                _chip('Overlay', AppColors.riskDangerous),
+                _chip('Overlay', colors.riskDangerous),
               if (app.declaresAccessibilityService)
-                _chip('Accessibility', AppColors.riskCritical),
+                _chip('Accessibility', colors.riskCritical),
               if (app.staticFindings.isNotEmpty)
                 _chip(
                   '${app.staticFindings.length} static signals',
-                  AppColors.riskDangerous,
+                  colors.riskDangerous,
                 ),
             ],
           ),
 
           const SizedBox(height: 16),
-          _sectionBlock('APK Identity', [
-            _detailRow('Package', app.packageName, monospace: true),
-            _detailRow('App size', _formatBytes(app.apkSizeBytes)),
+          _sectionBlock(colors, 'APK Identity', [
+            _detailRow(colors, 'Package', app.packageName, monospace: true),
+            _detailRow(colors, 'App size', _formatBytes(app.apkSizeBytes)),
             _detailRow(
+              colors,
               'APK SHA-256',
               _shortHash(app.apkSha256),
               monospace: true,
             ),
             _detailRow(
+              colors,
               'Signer SHA-256',
               app.signerSha256Digests.isEmpty
                   ? 'Unavailable'
@@ -210,15 +246,16 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
             ),
             if (app.signerSha256Digests.length > 1)
               _detailRow(
+                colors,
                 'Extra signers',
                 '${app.signerSha256Digests.length - 1} more certificate digests',
               ),
             const SizedBox(height: 8),
-            _sdkSummary(app),
+            _sdkSummary(colors, app),
           ]),
 
-          _sectionBlock('Component Surface', [
-            _metricGrid({
+          _sectionBlock(colors, 'Component Surface', [
+            _metricGrid(colors, {
               'Permissions': '${app.permissions.length}',
               'Dangerous': '${app.dangerousPermissionCount}',
               'Activities': '${app.activityCount}',
@@ -232,62 +269,73 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
             }),
             if (app.nativeArchitectures.isNotEmpty) ...[
               const SizedBox(height: 10),
-              _detailRow('Native ABIs', app.nativeArchitectures.join(', ')),
+              _detailRow(colors, 'Native ABIs', app.nativeArchitectures.join(', ')),
             ],
             if (app.staticAnalysisLimitReached) ...[
               const SizedBox(height: 10),
               _warningBanner(
+                colors,
                 'Scan limit reached. Results are still useful, but this APK has more code/resources than the bounded offline scan fully inspected.',
               ),
             ],
           ]),
 
           _sectionBlock(
+            colors,
             'Risk Findings',
             app.riskSignals.isEmpty
                 ? [
-                    const Text(
+                    Text(
                       'No major risk signals were detected.',
                       style: TextStyle(
-                        color: AppColors.textLight,
+                        color: colors.textLight,
                         fontSize: 12,
                       ),
                     ),
                   ]
-                : app.riskSignals.take(12).map(_riskSignalRow).toList(),
+                : app.riskSignals
+                    .take(12)
+                    .map((s) => _riskSignalRow(colors, s))
+                    .toList(),
           ),
 
           if (app.staticFindings.isNotEmpty)
             _sectionBlock(
+              colors,
               'Static Indicators',
-              app.staticFindings.map(_staticFindingRow).toList(),
+              app.staticFindings
+                  .map((f) => _staticFindingRow(colors, f))
+                  .toList(),
             ),
 
           _sectionBlock(
+            colors,
             'Trackers & SDKs',
             app.trackers.isEmpty
                 ? [
                     _warningBanner(
+                      colors,
                       app.staticAnalysisLimitReached
                           ? 'No known tracker SDKs matched before the scan limit was reached. Treat this as inconclusive, not clean.'
                           : 'No known tracker SDK signatures matched in the bounded offline scan.',
                     ),
                   ]
-                : app.trackers.map(_trackerRow).toList(),
+                : app.trackers.map((t) => _trackerRow(colors, t)).toList(),
           ),
 
-          _sectionBlock('Permissions', [
+          _sectionBlock(colors, 'Permissions', [
             _permissionSummary(
+              colors,
               app.permissions.length,
               dangerousPermissionsFound.length,
               otherPermissions.length,
             ),
             if (dangerousPermissionsFound.isNotEmpty) ...[
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'Sensitive permissions',
                 style: TextStyle(
-                  color: AppColors.textDark,
+                  color: colors.textDark,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
@@ -300,7 +348,7 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
                     .map(
                       (permission) => _permissionChip(
                         _permissionLabel(permission),
-                        AppColors.riskDangerous,
+                        colors.riskDangerous,
                       ),
                     )
                     .toList(),
@@ -309,6 +357,7 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
             if (otherPermissions.isNotEmpty) ...[
               const SizedBox(height: 10),
               _detailRow(
+                colors,
                 'Custom/other',
                 otherPermissions.take(4).map(_permissionLabel).join(', '),
               ),
@@ -319,7 +368,11 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     );
   }
 
-  Widget _sectionBlock(String title, List<Widget> children) {
+  Widget _sectionBlock(
+    AppPalette colors,
+    String title,
+    List<Widget> children,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(top: 18),
       child: Column(
@@ -327,8 +380,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: AppColors.textDark,
+            style: TextStyle(
+              color: colors.textDark,
               fontSize: 14,
               fontWeight: FontWeight.w900,
             ),
@@ -340,7 +393,7 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     );
   }
 
-  Widget _metricGrid(Map<String, String> metrics) {
+  Widget _metricGrid(AppPalette colors, Map<String, String> metrics) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = (constraints.maxWidth - 12) / 2;
@@ -354,17 +407,17 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF9FAFB),
+                      color: colors.surfaceVariant,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.divider),
+                      border: Border.all(color: colors.divider),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           entry.value,
-                          style: const TextStyle(
-                            color: AppColors.textDark,
+                          style: TextStyle(
+                            color: colors.textDark,
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
                           ),
@@ -372,8 +425,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
                         const SizedBox(height: 2),
                         Text(
                           entry.key,
-                          style: const TextStyle(
-                            color: AppColors.textLight,
+                          style: TextStyle(
+                            color: colors.textLight,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),
@@ -389,32 +442,32 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     );
   }
 
-  Widget _sdkSummary(AppInfo app) {
-    final targetColor = _sdkStatusColor(app.targetSdkVersion);
+  Widget _sdkSummary(AppPalette colors, AppInfo app) {
+    final targetColor = _sdkStatusColor(colors, app.targetSdkVersion);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF9FAFB),
+        color: colors.surfaceVariant,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.android_rounded,
-                color: AppColors.primary,
+                color: colors.primary,
                 size: 17,
               ),
               const SizedBox(width: 7),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Android SDK Profile',
                   style: TextStyle(
-                    color: AppColors.textDark,
+                    color: colors.textDark,
                     fontSize: 12,
                     fontWeight: FontWeight.w900,
                   ),
@@ -431,6 +484,7 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
             children: [
               Expanded(
                 child: _sdkMiniStat(
+                  colors,
                   'Target',
                   SdkDisplay.apiValue(app.targetSdkVersion),
                   targetColor,
@@ -439,15 +493,17 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: _sdkMiniStat(
+                  colors,
                   'Minimum',
                   SdkDisplay.apiValue(app.minSdkVersion),
-                  AppColors.primary,
+                  colors.primary,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
           _detailRow(
+            colors,
             'Compiled',
             SdkDisplay.compileValue(
               app.compileSdkVersion,
@@ -455,6 +511,7 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
             ),
           ),
           _detailRow(
+            colors,
             'Target note',
             SdkDisplay.targetNote(app.targetSdkVersion),
           ),
@@ -463,7 +520,12 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     );
   }
 
-  Widget _sdkMiniStat(String label, String value, Color color) {
+  Widget _sdkMiniStat(
+    AppPalette colors,
+    String label,
+    String value,
+    Color color,
+  ) {
     return Container(
       constraints: const BoxConstraints(minHeight: 72),
       padding: const EdgeInsets.all(10),
@@ -477,8 +539,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
         children: [
           Text(
             label,
-            style: const TextStyle(
-              color: AppColors.textLight,
+            style: TextStyle(
+              color: colors.textLight,
               fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
@@ -500,7 +562,12 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     );
   }
 
-  Widget _detailRow(String label, String value, {bool monospace = false}) {
+  Widget _detailRow(
+    AppPalette colors,
+    String label,
+    String value, {
+    bool monospace = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
@@ -510,8 +577,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
             width: 104,
             child: Text(
               label,
-              style: const TextStyle(
-                color: AppColors.textLight,
+              style: TextStyle(
+                color: colors.textLight,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
@@ -521,7 +588,7 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
             child: Text(
               value.isEmpty ? 'Unavailable' : value,
               style: TextStyle(
-                color: AppColors.textMedium,
+                color: colors.textMedium,
                 fontSize: 12,
                 height: 1.3,
                 fontFamily: monospace ? 'monospace' : null,
@@ -534,8 +601,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     );
   }
 
-  Widget _riskSignalRow(RiskSignal signal) {
-    final color = _severityColor(signal.severity);
+  Widget _riskSignalRow(AppPalette colors, RiskSignal signal) {
+    final color = _severityColor(colors, signal.severity);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
@@ -558,8 +625,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
                 const SizedBox(height: 2),
                 Text(
                   signal.description,
-                  style: const TextStyle(
-                    color: AppColors.textMedium,
+                  style: TextStyle(
+                    color: colors.textMedium,
                     fontSize: 12,
                     height: 1.3,
                   ),
@@ -572,8 +639,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     );
   }
 
-  Widget _staticFindingRow(StaticScanFinding finding) {
-    final color = _severityColor(finding.severity);
+  Widget _staticFindingRow(AppPalette colors, StaticScanFinding finding) {
+    final color = _severityColor(colors, finding.severity);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(
@@ -586,8 +653,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
               Expanded(
                 child: Text(
                   finding.title,
-                  style: const TextStyle(
-                    color: AppColors.textDark,
+                  style: TextStyle(
+                    color: colors.textDark,
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
@@ -598,8 +665,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
           const SizedBox(height: 4),
           Text(
             finding.description,
-            style: const TextStyle(
-              color: AppColors.textMedium,
+            style: TextStyle(
+              color: colors.textMedium,
               fontSize: 12,
               height: 1.3,
             ),
@@ -608,8 +675,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
             const SizedBox(height: 3),
             Text(
               finding.evidence,
-              style: const TextStyle(
-                color: AppColors.textLight,
+              style: TextStyle(
+                color: colors.textLight,
                 fontSize: 11,
                 fontFamily: 'monospace',
               ),
@@ -620,8 +687,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     );
   }
 
-  Widget _trackerRow(TrackerInfo tracker) {
-    final color = _trackerRiskColor(tracker.riskWeight);
+  Widget _trackerRow(AppPalette colors, TrackerInfo tracker) {
+    final color = _trackerRiskColor(colors, tracker.riskWeight);
     final confidence = tracker.confidence > 0
         ? '${tracker.confidence}% match'
         : 'Inferred';
@@ -630,9 +697,9 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF9FAFB),
+        color: colors.surfaceVariant,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -656,8 +723,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
                     Expanded(
                       child: Text(
                         tracker.name,
-                        style: const TextStyle(
-                          color: AppColors.textDark,
+                        style: TextStyle(
+                          color: colors.textDark,
                           fontSize: 12,
                           fontWeight: FontWeight.w900,
                         ),
@@ -679,8 +746,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
                 const SizedBox(height: 3),
                 Text(
                   tracker.purpose,
-                  style: const TextStyle(
-                    color: AppColors.textMedium,
+                  style: TextStyle(
+                    color: colors.textMedium,
                     fontSize: 12,
                     height: 1.3,
                   ),
@@ -691,8 +758,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
                     tracker.evidence,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textLight,
+                    style: TextStyle(
+                      color: colors.textLight,
                       fontSize: 11,
                       fontFamily: 'monospace',
                     ),
@@ -706,21 +773,40 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     );
   }
 
-  Widget _permissionSummary(int total, int dangerous, int other) {
+  Widget _permissionSummary(
+    AppPalette colors,
+    int total,
+    int dangerous,
+    int other,
+  ) {
     return Row(
       children: [
-        Expanded(child: _miniStat('Total', '$total', AppColors.primary)),
-        const SizedBox(width: 8),
         Expanded(
-          child: _miniStat('Sensitive', '$dangerous', AppColors.riskDangerous),
+          child: _miniStat(colors, 'Total', '$total', colors.primary),
         ),
         const SizedBox(width: 8),
-        Expanded(child: _miniStat('Other', '$other', AppColors.textLight)),
+        Expanded(
+          child: _miniStat(
+            colors,
+            'Sensitive',
+            '$dangerous',
+            colors.riskDangerous,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _miniStat(colors, 'Other', '$other', colors.textLight),
+        ),
       ],
     );
   }
 
-  Widget _miniStat(String label, String value, Color color) {
+  Widget _miniStat(
+    AppPalette colors,
+    String label,
+    String value,
+    Color color,
+  ) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       decoration: BoxDecoration(
@@ -740,8 +826,8 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(
-              color: AppColors.textLight,
+            style: TextStyle(
+              color: colors.textLight,
               fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
@@ -751,19 +837,19 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     );
   }
 
-  Widget _warningBanner(String message) {
+  Widget _warningBanner(AppPalette colors, String message) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.riskMediumContainer,
+        color: colors.riskMediumContainer,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.riskMedium.withValues(alpha: 0.25)),
+        border: Border.all(color: colors.riskMedium.withValues(alpha: 0.25)),
       ),
       child: Text(
         message,
-        style: const TextStyle(
-          color: AppColors.textMedium,
+        style: TextStyle(
+          color: colors.textMedium,
           fontSize: 12,
           height: 1.35,
         ),
@@ -825,31 +911,31 @@ class _ApkScannerScreenState extends State<ApkScannerScreen> {
     );
   }
 
-  Color _severityColor(String severity) {
+  Color _severityColor(AppPalette colors, String severity) {
     switch (severity) {
       case 'critical':
-        return AppColors.riskCritical;
+        return colors.riskCritical;
       case 'high':
-        return AppColors.riskDangerous;
+        return colors.riskDangerous;
       case 'medium':
-        return AppColors.riskMedium;
+        return colors.riskMedium;
       default:
-        return AppColors.primary;
+        return colors.primary;
     }
   }
 
-  Color _sdkStatusColor(int targetApi) {
-    if (targetApi <= 0) return AppColors.textLight;
-    if (targetApi >= 35) return AppColors.riskSafe;
-    if (targetApi >= 33) return AppColors.primary;
-    if (targetApi >= 29) return AppColors.riskMedium;
-    return AppColors.riskDangerous;
+  Color _sdkStatusColor(AppPalette colors, int targetApi) {
+    if (targetApi <= 0) return colors.textLight;
+    if (targetApi >= 35) return colors.riskSafe;
+    if (targetApi >= 33) return colors.primary;
+    if (targetApi >= 29) return colors.riskMedium;
+    return colors.riskDangerous;
   }
 
-  Color _trackerRiskColor(int weight) {
-    if (weight >= 8) return AppColors.riskDangerous;
-    if (weight >= 6) return AppColors.riskMedium;
-    return AppColors.primary;
+  Color _trackerRiskColor(AppPalette colors, int weight) {
+    if (weight >= 8) return colors.riskDangerous;
+    if (weight >= 6) return colors.riskMedium;
+    return colors.primary;
   }
 
   String _trackerRiskLabel(int weight) {

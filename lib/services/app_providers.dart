@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_scanner/models/app_info.dart';
 import 'package:permission_scanner/models/loading_progress.dart';
-import 'package:permission_scanner/models/permission_justification.dart';
 import 'package:permission_scanner/services/app_logger.dart';
 import 'package:permission_scanner/services/cache_service.dart';
 import 'package:permission_scanner/services/notification_service.dart';
@@ -15,6 +15,62 @@ import 'package:permission_scanner/utils/permission_database.dart';
 enum SortOption { name, risk }
 
 enum AppType { userApps, systemApps, unknownSource }
+
+enum AppQuickFilter { watchlist, hasTrackers, highRisk, sensitiveMedia }
+
+final themeModeProvider =
+    StateNotifierProvider<ThemeModeNotifier, ThemeMode>((ref) {
+      return ThemeModeNotifier(ref.watch(cacheServiceProvider));
+    });
+
+class ThemeModeNotifier extends StateNotifier<ThemeMode> {
+  final CacheService _cache;
+
+  ThemeModeNotifier(this._cache) : super(ThemeMode.system) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    await _cache.init();
+    final saved = await _cache.getThemeMode();
+    if (mounted) state = saved;
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    state = mode;
+    await _cache.setThemeMode(mode);
+  }
+}
+
+final watchlistProvider =
+    StateNotifierProvider<WatchlistNotifier, Set<String>>((ref) {
+      return WatchlistNotifier(ref.watch(cacheServiceProvider));
+    });
+
+class WatchlistNotifier extends StateNotifier<Set<String>> {
+  final CacheService _cache;
+
+  WatchlistNotifier(this._cache) : super({}) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    await _cache.init();
+    final saved = await _cache.getWatchlistPackages();
+    if (mounted) state = saved;
+  }
+
+  Future<void> toggle(String packageName) async {
+    final updated = Set<String>.from(state);
+    if (updated.contains(packageName)) {
+      updated.remove(packageName);
+    } else {
+      updated.add(packageName);
+    }
+    state = updated;
+    await _cache.saveWatchlistPackages(updated);
+  }
+}
 
 final permissionScannerServiceProvider = Provider((_) {
   return PermissionScannerService();
@@ -154,29 +210,30 @@ List<PermissionChangeEvent> _detectPermissionChanges(
 
 Future<void> _notifyPermissionChanges(
   List<PermissionChangeEvent> events,
+  List<AppInfo> freshApps,
 ) async {
   if (events.isEmpty) return;
   final notificationService = NotificationService();
+  await notificationService.showPermissionChangesDigest(events);
 
-  for (final event in events.take(5)) {
-    if (!event.hasAddedPermissions) continue;
-    final firstPermission = _permissionDisplayName(
-      event.addedPermissions.first,
-    );
-    final more = event.addedPermissions.length > 1
-        ? ' and ${event.addedPermissions.length - 1} more'
-        : '';
-    await notificationService.showNotification(
-      title: 'Permission changed',
-      body: '${event.appName} added $firstPermission$more after update.',
-      id: 'permission_change_${event.packageName}_${event.detectedAt.millisecondsSinceEpoch}',
+  // Also alert if an updated app escalated to High or Critical risk.
+  for (final event in events) {
+    final escalatedToHighRisk =
+        (event.beforeRisk == RiskLevel.safe ||
+            event.beforeRisk == RiskLevel.medium) &&
+        (event.afterRisk == RiskLevel.high ||
+            event.afterRisk == RiskLevel.critical);
+    if (!escalatedToHighRisk) continue;
+    final matchingApp = freshApps
+        .where((app) => app.packageName == event.packageName)
+        .firstOrNull;
+    if (matchingApp == null) continue;
+    await notificationService.showHighRiskAppNotification(
+      appName: matchingApp.appName,
+      dangerousPermissionCount: matchingApp.dangerousPermissionCount,
+      packageName: matchingApp.packageName,
     );
   }
-}
-
-String _permissionDisplayName(String permission) {
-  return permissionDatabase[permission]?.displayName ??
-      permission.split('.').last.replaceAll('_', ' ');
 }
 
 bool _needsTrackerDeepScan(List<AppInfo> apps) {
@@ -197,17 +254,20 @@ final installedAppsProvider =
     );
 
 class InstalledAppsNotifier extends AsyncNotifier<List<AppInfo>> {
+  int _scanGeneration = 0;
+
   @override
   Future<List<AppInfo>> build() async {
     final cacheService = ref.watch(cacheServiceProvider);
     final service = ref.watch(permissionScannerServiceProvider);
+    final generation = ++_scanGeneration;
 
     await cacheService.init();
 
     // ── Fast path: return cache while validating in background ─────
     final cachedApps = await cacheService.getCachedAppsAsync();
     if (cachedApps.isNotEmpty) {
-      unawaited(_refreshIfChanged(service, cacheService));
+      unawaited(_refreshIfChanged(service, cacheService, generation));
       return cachedApps;
     }
 
@@ -219,13 +279,14 @@ class InstalledAppsNotifier extends AsyncNotifier<List<AppInfo>> {
       }
 
       final enrichedApps = await compute(_enrichAppsInBackground, apps);
-      await cacheService.saveApps(enrichedApps);
-      final fingerprint = await service.getAppsFingerprint();
-      if (fingerprint.isNotEmpty) {
-        await cacheService.saveFingerprint(fingerprint);
+      if (generation == _scanGeneration) {
+        await cacheService.saveApps(enrichedApps);
+        final fingerprint = await service.getAppsFingerprint();
+        if (fingerprint.isNotEmpty) {
+          await cacheService.saveFingerprint(fingerprint);
+        }
+        unawaited(_deepScanAndCache(service, cacheService, generation));
       }
-
-      unawaited(_deepScanAndCache(service, cacheService));
       return enrichedApps;
     } catch (e, stackTrace) {
       AppLogger.error('Error fetching apps on cold start', e, stackTrace);
@@ -238,10 +299,13 @@ class InstalledAppsNotifier extends AsyncNotifier<List<AppInfo>> {
   Future<void> _refreshIfChanged(
     PermissionScannerService service,
     CacheService cacheService,
+    int generation,
   ) async {
     try {
       final fingerprint = await service.getAppsFingerprint();
+      if (generation != _scanGeneration) return;
       final cachedApps = await cacheService.getCachedAppsAsync();
+      if (generation != _scanGeneration) return;
       final needsTrackerScan = _needsTrackerDeepScan(cachedApps);
       if ((fingerprint.isEmpty && !needsTrackerScan) ||
           (fingerprint.isNotEmpty &&
@@ -251,15 +315,16 @@ class InstalledAppsNotifier extends AsyncNotifier<List<AppInfo>> {
       }
 
       final freshApps = await service.getInstalledApps(deepScan: false);
-      if (freshApps.isEmpty) return;
-      final enrichedApps = _enrichAppsInBackground(freshApps);
+      if (freshApps.isEmpty || generation != _scanGeneration) return;
+      final enrichedApps = await compute(_enrichAppsInBackground, freshApps);
+      if (generation != _scanGeneration) return;
       final permissionChanges = _detectPermissionChanges(
         cachedApps,
         enrichedApps,
       );
       if (permissionChanges.isNotEmpty) {
         await cacheService.savePermissionChangeEvents(permissionChanges);
-        unawaited(_notifyPermissionChanges(permissionChanges));
+        unawaited(_notifyPermissionChanges(permissionChanges, enrichedApps));
       }
 
       await cacheService.saveApps(enrichedApps);
@@ -267,6 +332,7 @@ class InstalledAppsNotifier extends AsyncNotifier<List<AppInfo>> {
         await cacheService.saveFingerprint(fingerprint);
       }
 
+      if (generation != _scanGeneration) return;
       state = AsyncData(enrichedApps);
       ref.invalidate(dashboardOverviewProvider);
       ref.invalidate(permissionChangeEventsProvider);
@@ -278,26 +344,32 @@ class InstalledAppsNotifier extends AsyncNotifier<List<AppInfo>> {
   Future<void> _deepScanAndCache(
     PermissionScannerService service,
     CacheService cacheService,
+    int generation,
   ) async {
     try {
       await Future<void>.delayed(const Duration(milliseconds: 1500));
+      if (generation != _scanGeneration) return;
       final freshApps = await service.getInstalledApps(deepScan: true);
-      if (freshApps.isEmpty) return;
+      if (freshApps.isEmpty || generation != _scanGeneration) return;
       final previousApps = await cacheService.getCachedAppsAsync();
+      if (generation != _scanGeneration) return;
       final enrichedApps = await compute(_enrichAppsInBackground, freshApps);
+      if (generation != _scanGeneration) return;
       final permissionChanges = _detectPermissionChanges(
         previousApps,
         enrichedApps,
       );
       if (permissionChanges.isNotEmpty) {
         await cacheService.savePermissionChangeEvents(permissionChanges);
-        unawaited(_notifyPermissionChanges(permissionChanges));
+        unawaited(_notifyPermissionChanges(permissionChanges, enrichedApps));
       }
       final fingerprint = await service.getAppsFingerprint();
+      if (generation != _scanGeneration) return;
       await cacheService.saveApps(enrichedApps);
       if (fingerprint.isNotEmpty) {
         await cacheService.saveFingerprint(fingerprint);
       }
+      if (generation != _scanGeneration) return;
       state = AsyncData(enrichedApps);
       ref.invalidate(dashboardOverviewProvider);
       ref.invalidate(permissionChangeEventsProvider);
@@ -309,6 +381,7 @@ class InstalledAppsNotifier extends AsyncNotifier<List<AppInfo>> {
   Future<void> forceRefresh() async {
     final cacheService = ref.read(cacheServiceProvider);
     final service = ref.read(permissionScannerServiceProvider);
+    final generation = ++_scanGeneration;
     await cacheService.init();
 
     try {
@@ -317,37 +390,48 @@ class InstalledAppsNotifier extends AsyncNotifier<List<AppInfo>> {
 
       // Instant fast scan completes in ~150-200ms
       final apps = await service.getInstalledApps(deepScan: false);
+      if (generation != _scanGeneration) return;
       if (apps.isEmpty) {
         if (state.hasValue) {
           state = AsyncData(state.value!);
+        } else {
+          state = AsyncError(
+            StateError('No applications discovered from device scanner'),
+            StackTrace.current,
+          );
         }
         return;
       }
 
-      final enrichedApps = _enrichAppsInBackground(apps);
+      final enrichedApps = await compute(_enrichAppsInBackground, apps);
+      if (generation != _scanGeneration) return;
       final previousApps = await cacheService.getCachedAppsAsync();
+      if (generation != _scanGeneration) return;
       final permissionChanges = _detectPermissionChanges(
         previousApps,
         enrichedApps,
       );
       if (permissionChanges.isNotEmpty) {
         await cacheService.savePermissionChangeEvents(permissionChanges);
-        unawaited(_notifyPermissionChanges(permissionChanges));
+        unawaited(_notifyPermissionChanges(permissionChanges, enrichedApps));
       }
       final fingerprint = await service.getAppsFingerprint();
+      if (generation != _scanGeneration) return;
       await cacheService.saveApps(enrichedApps);
       if (fingerprint.isNotEmpty) {
         await cacheService.saveFingerprint(fingerprint);
       }
 
+      if (generation != _scanGeneration) return;
       state = AsyncData(enrichedApps);
       ref.invalidate(dashboardOverviewProvider);
       ref.invalidate(permissionChangeEventsProvider);
 
       // Kick off background deep scan without blocking UI or refresh indicator
-      unawaited(_deepScanAndCache(service, cacheService));
+      unawaited(_deepScanAndCache(service, cacheService, generation));
     } catch (e, stackTrace) {
       AppLogger.error('Error during forceRefresh', e, stackTrace);
+      if (generation != _scanGeneration) return;
       if (state.hasValue) {
         state = AsyncData(state.value!);
       } else {
@@ -360,6 +444,8 @@ class InstalledAppsNotifier extends AsyncNotifier<List<AppInfo>> {
 final searchQueryProvider = StateProvider<String>((ref) => '');
 final sortOptionProvider = StateProvider<SortOption>((ref) => SortOption.name);
 final appTypeProvider = StateProvider<AppType>((ref) => AppType.userApps);
+final riskFilterProvider = StateProvider<RiskLevel?>((ref) => null);
+final quickFilterProvider = StateProvider<AppQuickFilter?>((ref) => null);
 final permissionFilterProvider = StateProvider<String?>((ref) => null);
 
 /// Synchronous in-memory filtered apps provider.
@@ -369,6 +455,9 @@ final filteredAppsProvider = Provider<AsyncValue<List<AppInfo>>>((ref) {
   final query = ref.watch(searchQueryProvider);
   final sortOption = ref.watch(sortOptionProvider);
   final appType = ref.watch(appTypeProvider);
+  final riskFilter = ref.watch(riskFilterProvider);
+  final quickFilter = ref.watch(quickFilterProvider);
+  final watchlist = ref.watch(watchlistProvider);
   final permissionFilter = ref.watch(permissionFilterProvider);
 
   return appsAsync.whenData((apps) {
@@ -395,6 +484,49 @@ final filteredAppsProvider = Provider<AsyncValue<List<AppInfo>>>((ref) {
           .toList();
     }
 
+    if (riskFilter != null) {
+      filtered = filtered.where((app) => app.riskLevel == riskFilter).toList();
+    }
+
+    if (quickFilter != null) {
+      switch (quickFilter) {
+        case AppQuickFilter.watchlist:
+          filtered = filtered
+              .where((app) => watchlist.contains(app.packageName))
+              .toList();
+          break;
+        case AppQuickFilter.hasTrackers:
+          filtered = filtered.where((app) => app.trackers.isNotEmpty).toList();
+          break;
+        case AppQuickFilter.highRisk:
+          filtered = filtered
+              .where(
+                (app) =>
+                    app.riskLevel == RiskLevel.high ||
+                    app.riskLevel == RiskLevel.critical,
+              )
+              .toList();
+          break;
+        case AppQuickFilter.sensitiveMedia:
+          filtered = filtered
+              .where(
+                (app) =>
+                    app.permissions.contains('android.permission.CAMERA') ||
+                    app.permissions.contains(
+                      'android.permission.RECORD_AUDIO',
+                    ) ||
+                    app.permissions.contains(
+                      'android.permission.ACCESS_FINE_LOCATION',
+                    ) ||
+                    app.permissions.contains(
+                      'android.permission.ACCESS_COARSE_LOCATION',
+                    ),
+              )
+              .toList();
+          break;
+      }
+    }
+
     if (permissionFilter != null && permissionFilter.isNotEmpty) {
       filtered = filtered
           .where((app) => app.permissions.contains(permissionFilter))
@@ -405,9 +537,13 @@ final filteredAppsProvider = Provider<AsyncValue<List<AppInfo>>>((ref) {
       final sorted = List<AppInfo>.from(filtered);
       switch (sortOption) {
         case SortOption.name:
+          final lowerNames = {
+            for (final app in sorted) app.packageName: app.appName.toLowerCase(),
+          };
           sorted.sort(
-            (a, b) =>
-                a.appName.toLowerCase().compareTo(b.appName.toLowerCase()),
+            (a, b) => (lowerNames[a.packageName] ?? '').compareTo(
+              lowerNames[b.packageName] ?? '',
+            ),
           );
           break;
         case SortOption.risk:
@@ -427,75 +563,12 @@ final filteredAppsProvider = Provider<AsyncValue<List<AppInfo>>>((ref) {
 
 final selectedAppProvider = StateProvider<AppInfo?>((ref) => null);
 
-final appCapabilitiesProvider = StateProvider<Map<String, List<String>>>(
-  (ref) => {},
-);
-
-final permissionHistoryProvider =
-    FutureProvider.family<List<PermissionHistory>, String>((
-      ref,
-      packageName,
-    ) async {
-      final cacheService = ref.watch(cacheServiceProvider);
-      await cacheService.init();
-      return cacheService.getPermissionHistory(packageName);
-    });
-
 final permissionChangeEventsProvider =
     FutureProvider<List<PermissionChangeEvent>>((ref) async {
       final cacheService = ref.watch(cacheServiceProvider);
       await cacheService.init();
       return cacheService.getPermissionChangeEvents(limit: 50);
     });
-
-final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
-  final apps = await ref.watch(installedAppsProvider.future);
-
-  int safeCount = 0;
-  int mediumCount = 0;
-  int dangerousCount = 0;
-  int totalDangerousPermissions = 0;
-
-  for (final app in apps) {
-    switch (app.riskLevel) {
-      case RiskLevel.safe:
-        safeCount++;
-        break;
-      case RiskLevel.medium:
-        mediumCount++;
-        break;
-      case RiskLevel.high:
-      case RiskLevel.critical:
-        dangerousCount++;
-        break;
-    }
-    totalDangerousPermissions += app.dangerousPermissionCount;
-  }
-
-  return DashboardStats(
-    totalApps: apps.length,
-    safeApps: safeCount,
-    mediumApps: mediumCount,
-    dangerousApps: dangerousCount,
-    totalDangerousPermissions: totalDangerousPermissions,
-  );
-});
-
-class DashboardStats {
-  final int totalApps;
-  final int safeApps;
-  final int mediumApps;
-  final int dangerousApps;
-  final int totalDangerousPermissions;
-
-  DashboardStats({
-    required this.totalApps,
-    required this.safeApps,
-    required this.mediumApps,
-    required this.dangerousApps,
-    required this.totalDangerousPermissions,
-  });
-}
 
 // ── Dashboard Overview Models & Provider ────────────────────────
 

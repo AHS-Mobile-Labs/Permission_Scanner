@@ -28,6 +28,7 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final permissions = permissionDatabase.values.toList()
       ..sort((a, b) {
         final groupCompare = a.group.compareTo(b.group);
@@ -45,15 +46,15 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
         .toList();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: colors.background,
       appBar: AppBar(
         title: const Text('Permission Library'),
-        foregroundColor: AppColors.textDark,
-        backgroundColor: AppColors.background,
+        foregroundColor: colors.textDark,
+        backgroundColor: colors.background,
         surfaceTintColor: Colors.transparent,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppColors.divider),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: colors.divider),
         ),
       ),
       body: ListView(
@@ -62,6 +63,7 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
             child: _buildHeaderCard(
+              colors,
               totalCount: permissions.length,
               dangerousCount: dangerousCount,
               standardCount: standardCount,
@@ -69,7 +71,7 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _buildSearchField(),
+            child: _buildSearchField(colors),
           ),
           const SizedBox(height: 10),
           Padding(
@@ -78,14 +80,15 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
           ),
           const SizedBox(height: 14),
           if (filteredPermissions.isEmpty)
-            _buildEmptyState()
+            _buildEmptyState(colors)
           else ...[
             if (dangerousPerms.isNotEmpty)
               _buildExpandableSection(
+                colors,
                 title: 'Dangerous Permissions',
                 count: dangerousPerms.length,
-                color: AppColors.riskDangerous,
-                containerColor: AppColors.riskDangerousContainer,
+                color: colors.riskDangerous,
+                containerColor: colors.riskDangerousContainer,
                 icon: Icons.warning_rounded,
                 expanded: _dangerousExpanded,
                 onToggle: () =>
@@ -96,10 +99,11 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
               const SizedBox(height: 12),
             if (standardPerms.isNotEmpty)
               _buildExpandableSection(
+                colors,
                 title: 'Standard Permissions',
                 count: standardPerms.length,
-                color: AppColors.riskSafe,
-                containerColor: AppColors.riskSafeContainer,
+                color: colors.riskSafe,
+                containerColor: colors.riskSafeContainer,
                 icon: Icons.verified_rounded,
                 expanded: _standardExpanded,
                 onToggle: () =>
@@ -129,7 +133,8 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
         permission.name.toLowerCase().contains(query);
   }
 
-  Widget _buildHeaderCard({
+  Widget _buildHeaderCard(
+    AppPalette colors, {
     required int totalCount,
     required int dangerousCount,
     required int standardCount,
@@ -137,9 +142,9 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        color: colors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: colors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -150,33 +155,33 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: AppColors.primaryContainer,
+                  color: colors.primaryContainer,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.menu_book_rounded,
-                  color: AppColors.primary,
+                  color: colors.primary,
                   size: 22,
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Android Permission Reference',
                       style: TextStyle(
-                        color: AppColors.textDark,
+                        color: colors.textDark,
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
                       'Browse permissions by risk level and data access.',
                       style: TextStyle(
-                        color: AppColors.textLight,
+                        color: colors.textLight,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -191,28 +196,31 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
             children: [
               Expanded(
                 child: _buildStatTile(
+                  colors,
                   label: 'Total',
                   value: totalCount,
-                  color: AppColors.primary,
-                  backgroundColor: AppColors.primaryContainer,
+                  color: colors.primary,
+                  backgroundColor: colors.primaryContainer,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _buildStatTile(
+                  colors,
                   label: 'Dangerous',
                   value: dangerousCount,
-                  color: AppColors.riskDangerous,
-                  backgroundColor: AppColors.riskDangerousContainer,
+                  color: colors.riskDangerous,
+                  backgroundColor: colors.riskDangerousContainer,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _buildStatTile(
+                  colors,
                   label: 'Standard',
                   value: standardCount,
-                  color: AppColors.riskSafe,
-                  backgroundColor: AppColors.riskSafeContainer,
+                  color: colors.riskSafe,
+                  backgroundColor: colors.riskSafeContainer,
                 ),
               ),
             ],
@@ -222,7 +230,8 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
     );
   }
 
-  Widget _buildStatTile({
+  Widget _buildStatTile(
+    AppPalette colors, {
     required String label,
     required int value,
     required Color color,
@@ -251,8 +260,8 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textMedium,
+            style: TextStyle(
+              color: colors.textMedium,
               fontSize: 11,
               fontWeight: FontWeight.w700,
             ),
@@ -262,27 +271,27 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
     );
   }
 
-  Widget _buildSearchField() {
+  Widget _buildSearchField(AppPalette colors) {
     return TextField(
       controller: _searchController,
       onChanged: (value) => setState(() => _query = value),
-      style: const TextStyle(color: AppColors.textDark, fontSize: 14),
+      style: TextStyle(color: colors.textDark, fontSize: 14),
       decoration: InputDecoration(
         filled: true,
-        fillColor: AppColors.cardBackground,
+        fillColor: colors.cardBackground,
         hintText: 'Search permission, group, or Android name',
-        hintStyle: const TextStyle(color: AppColors.textLight, fontSize: 13),
-        prefixIcon: const Icon(
+        hintStyle: TextStyle(color: colors.textLight, fontSize: 13),
+        prefixIcon: Icon(
           Icons.search_rounded,
-          color: AppColors.textLight,
+          color: colors.textLight,
           size: 20,
         ),
         suffixIcon: _query.isEmpty
             ? null
             : IconButton(
-                icon: const Icon(
+                icon: Icon(
                   Icons.close_rounded,
-                  color: AppColors.textLight,
+                  color: colors.textLight,
                   size: 20,
                 ),
                 onPressed: () {
@@ -297,11 +306,11 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.divider),
+          borderSide: BorderSide(color: colors.divider),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.4),
+          borderSide: BorderSide(color: colors.primary, width: 1.4),
         ),
       ),
     );
@@ -327,7 +336,8 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
     );
   }
 
-  Widget _buildExpandableSection({
+  Widget _buildExpandableSection(
+    AppPalette colors, {
     required String title,
     required int count,
     required Color color,
@@ -342,7 +352,7 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Material(
-            color: AppColors.cardBackground,
+            color: colors.cardBackground,
             borderRadius: BorderRadius.circular(16),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -351,7 +361,7 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.divider),
+                  border: Border.all(color: colors.divider),
                 ),
                 child: Row(
                   children: [
@@ -368,8 +378,8 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
                     Expanded(
                       child: Text(
                         title,
-                        style: const TextStyle(
-                          color: AppColors.textDark,
+                        style: TextStyle(
+                          color: colors.textDark,
                           fontSize: 14,
                           fontWeight: FontWeight.w900,
                         ),
@@ -429,37 +439,37 @@ class _PermissionInfoScreenState extends State<PermissionInfoScreen> {
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(AppPalette colors) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: AppColors.cardBackground,
+          color: colors.cardBackground,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.divider),
+          border: Border.all(color: colors.divider),
         ),
-        child: const Column(
+        child: Column(
           children: [
             Icon(
               Icons.search_off_rounded,
-              color: AppColors.textLight,
+              color: colors.textLight,
               size: 32,
             ),
-            SizedBox(height: 10),
+            const SizedBox(height: 10),
             Text(
               'No permissions found',
               style: TextStyle(
-                color: AppColors.textDark,
+                color: colors.textDark,
                 fontSize: 14,
                 fontWeight: FontWeight.w800,
               ),
             ),
-            SizedBox(height: 4),
+            const SizedBox(height: 4),
             Text(
               'Try another search term or filter.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textLight, fontSize: 12),
+              style: TextStyle(color: colors.textLight, fontSize: 12),
             ),
           ],
         ),

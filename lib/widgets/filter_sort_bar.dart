@@ -8,6 +8,7 @@ class FilterSortBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = AppColors.of(context);
     final sortOption = ref.watch(sortOptionProvider);
     final appType = ref.watch(appTypeProvider);
 
@@ -39,22 +40,23 @@ class FilterSortBar extends ConsumerWidget {
             height: 40,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              color: AppColors.surfaceVariant,
+              color: colors.surfaceVariant,
               borderRadius: BorderRadius.circular(10),
             ),
             child: DropdownButtonHideUnderline(
               child: DropdownButton<SortOption>(
                 isExpanded: true,
                 value: sortOption,
-                icon: const Icon(
+                dropdownColor: colors.cardBackground,
+                icon: Icon(
                   Icons.sort_rounded,
                   size: 18,
-                  color: AppColors.textLight,
+                  color: colors.textLight,
                 ),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: AppColors.textDark,
+                  color: colors.textDark,
                 ),
                 items: const [
                   DropdownMenuItem(

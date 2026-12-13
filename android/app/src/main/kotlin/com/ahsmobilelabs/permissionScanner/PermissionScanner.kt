@@ -440,175 +440,57 @@ class PermissionScanner(private val context: Context) {
         )
     )
 
-    private val staticSignalSignatures = listOf(
-        StaticSignalSignature(
-            "dynamic_code_loading",
-            "Dynamic code loading",
-            "The APK references APIs that can load code at runtime. This may be legitimate for plugin systems, but it can also hide behavior from static review.",
-            "high",
-            14,
-            "DexClassLoader or related class loader",
-            listOf(
-                "dalvik/system/dexclassloader",
-                "dalvik/system/pathclassloader",
-                "dalvik/system/inmemorydexclassloader",
-                "dexclassloader",
-                "loadclass"
-            )
-        ),
-        StaticSignalSignature(
-            "runtime_command_execution",
-            "Runtime command execution",
-            "The APK references command execution APIs or shell paths. Apps that run system commands deserve careful review.",
-            "high",
-            12,
-            "Runtime.exec, ProcessBuilder, or shell command path",
-            listOf(
-                "java/lang/runtime",
-                "runtime.exec",
-                "processbuilder",
-                "/system/bin/sh",
-                "/system/xbin/su",
-                "/system/bin/su"
-            )
-        ),
-        StaticSignalSignature(
-            "reflection",
-            "Reflection-heavy code",
-            "The APK references reflection APIs that can hide which methods are called until runtime.",
-            "medium",
-            6,
-            "Java reflection API",
-            listOf(
-                "java/lang/reflect",
-                "class.forname",
-                "class;->forname",
-                "method.invoke",
-                "getdeclaredmethod"
-            )
-        ),
-        StaticSignalSignature(
-            "native_code_loading",
-            "Native code loading",
-            "The APK references native library loading. Native code is common, but it is harder to explain from Android permissions alone.",
-            "medium",
-            5,
-            "System.loadLibrary or dlopen",
-            listOf(
-                "system.loadlibrary",
-                "system;->loadlibrary",
-                "loadlibrary",
-                "dlopen"
-            )
-        ),
-        StaticSignalSignature(
-            "accessibility_automation",
-            "Accessibility automation APIs",
-            "The APK references APIs that can inspect the screen or automate user actions when paired with accessibility access.",
-            "critical",
-            18,
-            "AccessibilityService automation API",
-            listOf(
-                "android/accessibilityservice/accessibilityservice",
-                "dispatchgesture",
-                "performglobalaction",
-                "accessibilitynodeinfo"
-            )
-        ),
-        StaticSignalSignature(
-            "screen_capture",
-            "Screen capture APIs",
-            "The APK references Android screen capture APIs. This can expose visible app content if the user grants capture access.",
-            "high",
-            12,
-            "MediaProjection screen capture API",
-            listOf(
-                "mediaprojectionmanager",
-                "mediaprojection",
-                "createscreencaptureintent",
-                "virtualdisplay"
-            )
-        ),
-        StaticSignalSignature(
-            "clipboard_access",
-            "Clipboard access APIs",
-            "The APK references clipboard APIs, which may expose copied codes, addresses, or other sensitive text.",
-            "medium",
-            6,
-            "ClipboardManager API",
-            listOf(
-                "clipboardmanager",
-                "getprimaryclip",
-                "setprimaryclip"
-            )
-        ),
-        StaticSignalSignature(
-            "device_identifier_collection",
-            "Device identifier collection",
-            "The APK references APIs commonly used to collect persistent device or subscriber identifiers.",
-            "high",
-            10,
-            "Device or subscriber identifier API",
-            listOf(
-                "getdeviceid",
-                "getimei",
-                "getsubscriberid",
-                "android_id",
-                "settings\$secure"
-            )
-        ),
-        StaticSignalSignature(
-            "package_installation",
-            "Package installation APIs",
-            "The APK references installer APIs that can request or manage app installation flows.",
-            "high",
-            10,
-            "PackageInstaller or install intent",
-            listOf(
-                "packageinstaller",
-                "request_install_packages",
-                "action_install_package"
-            )
-        ),
-        StaticSignalSignature(
-            "sms_interception",
-            "SMS interception APIs",
-            "The APK references SMS handling APIs that can read, send, receive, or suppress message broadcasts.",
-            "critical",
-            16,
-            "SMS receiver or SMS manager API",
-            listOf(
-                "sms_received",
-                "smsmanager",
-                "abortbroadcast",
-                "receivesms"
-            )
-        ),
-        StaticSignalSignature(
-            "notification_listener",
-            "Notification listener APIs",
-            "The APK references notification listener APIs that can read notifications when enabled by the user.",
-            "high",
-            10,
-            "NotificationListenerService API",
-            listOf(
-                "notificationlistenerservice",
-                "bind_notification_listener_service"
-            )
-        ),
-        StaticSignalSignature(
-            "vpn_service",
-            "VPN service APIs",
-            "The APK references VPN service APIs. VPN apps can observe network routing metadata when enabled.",
-            "high",
-            10,
-            "VpnService API",
-            listOf(
-                "vpnservice",
-                "bind_vpn_service"
-            )
-        )
-    )
+    private val staticSignalConfig: Pair<List<String>, List<StaticSignalSignature>> by lazy {
+        loadStaticSignalConfig()
+    }
+
+    private val packerPatterns: List<String>
+        get() = staticSignalConfig.first
+
+    private val staticSignalSignatures: List<StaticSignalSignature>
+        get() = staticSignalConfig.second
+
+    private fun loadStaticSignalConfig(): Pair<List<String>, List<StaticSignalSignature>> {
+        return try {
+            val rawJson = context.assets.open("static_signals.json").bufferedReader().use { it.readText() }
+            val root = JSONObject(rawJson)
+            val packersJson = root.optJSONArray("packerPatterns") ?: JSONArray()
+            val packers = buildList {
+                for (i in 0 until packersJson.length()) {
+                    val value = packersJson.optString(i)
+                    if (value.isNotBlank()) add(value)
+                }
+            }
+            val signalsJson = root.optJSONArray("staticSignals") ?: JSONArray()
+            val signals = buildList {
+                for (i in 0 until signalsJson.length()) {
+                    val item = signalsJson.optJSONObject(i) ?: continue
+                    val patternsJson = item.optJSONArray("patterns") ?: JSONArray()
+                    val patterns = buildList {
+                        for (j in 0 until patternsJson.length()) {
+                            val pattern = patternsJson.optString(j)
+                            if (pattern.isNotBlank()) add(pattern)
+                        }
+                    }
+                    add(
+                        StaticSignalSignature(
+                            id = item.optString("id"),
+                            title = item.optString("title"),
+                            description = item.optString("description"),
+                            severity = item.optString("severity", "medium"),
+                            weight = item.optInt("weight", 5),
+                            evidence = item.optString("evidence").ifEmpty { item.optString("categoryLabel") },
+                            patterns = patterns
+                        )
+                    )
+                }
+            }
+            packers to signals
+        } catch (e: Exception) {
+            Log.w("PermissionScanner", "Failed to load static_signals.json", e)
+            emptyList<String>() to emptyList()
+        }
+    }
 
     fun getInstalledAppsWithPermissions(deepScan: Boolean = false): String {
         return try {
@@ -616,14 +498,13 @@ class PermissionScanner(private val context: Context) {
             val packages: List<PackageInfo> = try {
                 packageManager.getInstalledPackages(flagsToUse)
             } catch (e: Exception) {
-                Log.w("PermissionScanner", "Bulk package query with flags $flagsToUse failed (${e.message}); falling back to safe query", e)
-                try {
-                    // Fast fallback: query only permissions in bulk (fits in small Binder buffers)
-                    packageManager.getInstalledPackages(PackageManager.GET_PERMISSIONS)
-                } catch (e2: Exception) {
-                    Log.w("PermissionScanner", "Secondary bulk query failed (${e2.message}); querying individually", e2)
-                    val basePackages = packageManager.getInstalledPackages(0)
-                    basePackages.mapNotNull { basePkg ->
+                Log.w("PermissionScanner", "Bulk package query with flags $flagsToUse failed (${e.message}); querying individually", e)
+                val basePackages = packageManager.getInstalledPackages(0)
+                basePackages.mapNotNull { basePkg ->
+                    if (Thread.currentThread().isInterrupted) return@mapNotNull null
+                    try {
+                        packageManager.getPackageInfo(basePkg.packageName, flagsToUse)
+                    } catch (_: Exception) {
                         try {
                             packageManager.getPackageInfo(basePkg.packageName, PackageManager.GET_PERMISSIONS)
                         } catch (_: Exception) {
@@ -688,7 +569,7 @@ class PermissionScanner(private val context: Context) {
             val packages = packageManager.getInstalledPackages(0)
             val sb = StringBuilder()
             for (pkg in packages.sortedBy { it.packageName }) {
-                if (Thread.currentThread().isInterrupted) break
+                if (Thread.currentThread().isInterrupted) return ""
                 sb.append(pkg.packageName)
                 sb.append(':')
                 sb.append(pkg.lastUpdateTime)
@@ -782,7 +663,8 @@ class PermissionScanner(private val context: Context) {
             val digest = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(64 * 1024)
             file.inputStream().use { input ->
-                while (!Thread.currentThread().isInterrupted) {
+                while (true) {
+                    if (Thread.currentThread().isInterrupted) return ""
                     val read = input.read(buffer)
                     if (read <= 0) break
                     digest.update(buffer, 0, read)
@@ -810,9 +692,11 @@ class PermissionScanner(private val context: Context) {
         return try {
             val report = JSONObject(reportJson)
             document = PdfDocument()
-            val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
-            val page = document.startPage(pageInfo)
-            val canvas = page.canvas
+            var pageNumber = 1
+            var page = document.startPage(
+                PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
+            )
+            var canvas = page.canvas
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
             paint.color = android.graphics.Color.rgb(17, 24, 39)
@@ -828,20 +712,33 @@ class PermissionScanner(private val context: Context) {
 
             var y = 118f
             val lines = buildPdfLines(report)
-            for (line in lines.take(42)) {
-                paint.textSize = if (line.startsWith("#")) 14f else 10.5f
-                paint.typeface = if (line.startsWith("#")) {
+            for (rawLine in lines) {
+                val isHeader = rawLine.startsWith("#")
+                val lineHeight = if (isHeader) 22f else 16f
+                if (y + lineHeight > 800f) {
+                    document.finishPage(page)
+                    pageNumber += 1
+                    page = document.startPage(
+                        PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
+                    )
+                    canvas = page.canvas
+                    y = 52f
+                }
+                paint.textSize = if (isHeader) 14f else 10.5f
+                paint.typeface = if (isHeader) {
                     Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 } else {
                     Typeface.DEFAULT
                 }
-                paint.color = if (line.startsWith("#")) {
+                paint.color = if (isHeader) {
                     android.graphics.Color.rgb(21, 128, 61)
                 } else {
                     android.graphics.Color.rgb(31, 41, 55)
                 }
-                canvas.drawText(line.removePrefix("# "), 40f, y, paint)
-                y += if (line.startsWith("#")) 22f else 16f
+                val text = rawLine.removePrefix("# ")
+                val clipped = if (text.length > 92) "${text.take(89)}..." else text
+                canvas.drawText(clipped, 40f, y, paint)
+                y += lineHeight
             }
 
             document.finishPage(page)
@@ -854,10 +751,14 @@ class PermissionScanner(private val context: Context) {
                 mimeType = "application/pdf",
                 bytes = bytes
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e("PermissionScanner", "Failed to export PDF report", e)
             ""
         } finally {
-            document?.close()
+            try {
+                document?.close()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -873,7 +774,21 @@ class PermissionScanner(private val context: Context) {
                 mimeType = "application/json",
                 bytes = formattedJson.toByteArray(Charsets.UTF_8)
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e("PermissionScanner", "Failed to export JSON report", e)
+            ""
+        }
+    }
+
+    fun exportCsvReport(csvContent: String): String {
+        return try {
+            saveToDownloads(
+                fileName = "permission_scanner_report_${reportTimestamp()}.csv",
+                mimeType = "text/csv",
+                bytes = csvContent.toByteArray(Charsets.UTF_8)
+            )
+        } catch (e: Exception) {
+            Log.e("PermissionScanner", "Failed to export CSV report", e)
             ""
         }
     }
@@ -949,7 +864,7 @@ class PermissionScanner(private val context: Context) {
         deepScan: Boolean,
         launcherPackages: Set<String> = emptySet()
     ): JSONObject {
-        val permissions = pkg.requestedPermissions?.toSet() ?: emptySet()
+        val permissions = pkg.requestedPermissions?.filterNotNull()?.toSet() ?: emptySet()
         val isSystem = !isArchive && isSystemApp(appInfo)
         val appName = getAppName(appInfo, pkg.packageName)
         val installerRaw = if (isArchive || isSystem) null else getRawInstallerPackage(pkg.packageName)
@@ -1076,7 +991,8 @@ class PermissionScanner(private val context: Context) {
                     }
                 }
                 val outFile = File(apkDir, "selected_${System.currentTimeMillis()}.apk")
-                context.contentResolver.openInputStream(uri)?.use { input ->
+                val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+                inputStream.use { input ->
                     FileOutputStream(outFile).use { output ->
                         copyLimited(input, output, 512L * 1024L * 1024L)
                     }
@@ -1177,7 +1093,6 @@ class PermissionScanner(private val context: Context) {
         var assetFileCount = 0
         var staticAnalysisLimitReached = false
         val nativeArchitectures = linkedSetOf<String>()
-        val packerPatterns = listOf("jiagu", "secneo", "bangcle", "ijiami", "libprotect", "libshell", "360jiagu")
 
         return try {
             ZipFile(file).use { zip ->
@@ -1480,26 +1395,33 @@ class PermissionScanner(private val context: Context) {
             }
 
             val drawable: Drawable = packageManager.getApplicationIcon(app)
-            val bitmap: Bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
-                drawable.bitmap
-            } else {
-                val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 48
-                val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 48
-                val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                drawable.setBounds(0, 0, canvas.width, canvas.height)
-                drawable.draw(canvas)
-                bmp
+            var ownedBitmap: Bitmap? = null
+            try {
+                val scaled: Bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
+                    val src = drawable.bitmap
+                    if (src.width == 96 && src.height == 96) {
+                        src
+                    } else {
+                        Bitmap.createScaledBitmap(src, 96, 96, true).also {
+                            if (it !== src) ownedBitmap = it
+                        }
+                    }
+                } else {
+                    Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { bmp ->
+                        ownedBitmap = bmp
+                        val canvas = Canvas(bmp)
+                        drawable.setBounds(0, 0, 96, 96)
+                        drawable.draw(canvas)
+                    }
+                }
+                FileOutputStream(iconFile).use { stream ->
+                    scaled.compress(Bitmap.CompressFormat.PNG, 80, stream)
+                }
+                iconFile.setLastModified(System.currentTimeMillis())
+                iconFile.absolutePath
+            } finally {
+                ownedBitmap?.recycle()
             }
-            val scaled = Bitmap.createScaledBitmap(bitmap, 96, 96, true)
-            FileOutputStream(iconFile).use { stream ->
-                scaled.compress(Bitmap.CompressFormat.PNG, 80, stream)
-            }
-            iconFile.setLastModified(System.currentTimeMillis())
-            if (scaled !== bitmap) {
-                scaled.recycle()
-            }
-            iconFile.absolutePath
         } catch (_: Exception) {
             ""
         }
