@@ -12,7 +12,7 @@
   <img alt="Platform" src="https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white" />
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-stable-02569B?logo=flutter&logoColor=white" />
   <img alt="Dart" src="https://img.shields.io/badge/Dart-%5E3.11.1-0175C2?logo=dart&logoColor=white" />
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.4%2B5-brightgreen" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.0.5%2B6-brightgreen" />
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green.svg" /></a>
   <a href="https://www.openlib.online/app/permission-scanner"><img src="https://www.openlib.online/badge/permission-scanner.svg?metric=verified" alt="OpenLib: Verified FOSS" /></a>
 </p>
