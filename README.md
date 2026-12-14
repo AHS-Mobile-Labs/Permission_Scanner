@@ -72,6 +72,7 @@ The app is designed to be transparent: scanning happens through native Android A
 - **Privacy tools** - includes a permission library, timeline view, report export, privacy policy, and project transparency links.
 - **Smart caching** - uses Hive and package fingerprints to avoid unnecessary full rescans when the installed app set has not changed.
 - **Local alerts** - optionally sends notifications when high-risk permission patterns are detected.
+- **Onboarding & theme support** - includes an introductory onboarding walkthrough, light/dark theme support, and configurable alert/cache preferences in Settings.
 
 ## Screenshots
 
@@ -98,25 +99,32 @@ The app is designed to be transparent: scanning happens through native Android A
 | Permissions | `permission_handler` |
 | Deep linking / external links | `url_launcher` |
 | Storage paths | `path_provider` |
+| Formatting | `intl` |
 | Native integration | Android `MethodChannel('permission_scanner')` |
 
 ## Project Structure
 
 ```text
 lib/
-├── main.dart                         # App bootstrap, splash flow, bottom navigation
+├── main.dart                         # App bootstrap, splash/onboarding flow, bottom navigation
+├── config/                           # Color configuration assets
 ├── models/                           # App, permission, loading, and justification models
-├── screens/                          # Dashboard, app list, details, compare, tools, APK scan, policy
-├── services/                         # Native scanner, cache, providers, risk analysis, notifications
-├── utils/                            # Theme, colors, and permission database
+├── screens/                          # Dashboard, app list, details, compare, tools, APK scan, settings, about, policy
+├── services/                         # Native scanner, cache, providers, risk analysis, notifications, assistant
+├── utils/                            # Theme, colors, SDK display helpers, and permission database
 └── widgets/                          # Reusable app cards, badges, filters, charts, dialogs
 
 android/
-└── app/src/main/                     # Android manifest and native MethodChannel implementation
+└── app/src/main/
+    ├── AndroidManifest.xml           # App manifest and declared permissions
+    ├── assets/static_signals.json    # Static APK/packer signal definitions
+    └── kotlin/                       # Native MethodChannel implementation
 
 asset/
 ├── icon/                             # App icons and QR asset
 └── github-img/                       # README screenshots
+
+test/                                 # Unit and widget tests
 ```
 
 ## Getting Started
@@ -162,6 +170,7 @@ dart run flutter_launcher_icons
 |---|---|
 | `QUERY_ALL_PACKAGES` | Allows the app to inspect installed packages and their declared permissions. |
 | `POST_NOTIFICATIONS` | Enables optional local alerts about risky app permission patterns on supported Android versions. |
+| `REQUEST_DELETE_PACKAGES` | Allows uninstalling an inspected app directly from the app detail screen when requested by the user. |
 | `WRITE_EXTERNAL_STORAGE` | Used only on Android 9 and below for exporting reports to shared storage. |
 
 ## How Scanning Works
@@ -184,6 +193,7 @@ dart run flutter_launcher_icons
 | `lib/utils/permission_database.dart` | Human-readable Android permission reference. |
 | `lib/screens/dashboard_screen.dart` | Main security dashboard. |
 | `lib/screens/privacy_tools_screen.dart` | APK scanner, timeline, permission library, reports, and transparency tools. |
+| `android/app/src/main/assets/static_signals.json` | Static APK signal and packer pattern definitions used during APK inspection. |
 | `android/app/src/main/kotlin/com/ahsmobilelabs/permissionScanner/PermissionScanner.kt` | Android package scanning, APK inspection, exports, and sharing. |
 
 ## Privacy
