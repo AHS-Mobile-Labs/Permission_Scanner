@@ -25,11 +25,15 @@
 
 ## Download
 
-Get Permission Scanner directly from the Google Play Store or download the latest standalone APK release from GitHub:
+Get Permission Scanner directly from the Google Play Store, the PhonePe Appstore, or download the latest standalone APK release from GitHub:
 
 <p align="center">
   <a href="https://play.google.com/store/apps/details?id=com.ahsmobilelabs.permissionScanner.opensoucre">
     <img src="asset/github-img/badge_google_play.png" height="58" alt="Get it on Google Play" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://indusapp.store/bhh23qak">
+    <img alt="Get it on PhonePe Appstore" src="https://docstore.indusappstore.com/public/external/developerdashboard-static/default_english.png" height="58" />
   </a>
   &nbsp;&nbsp;
   <a href="https://github.com/AHS-Mobile-Labs/Permission_Scanner/releases">
@@ -40,6 +44,7 @@ Get Permission Scanner directly from the Google Play Store or download the lates
 | Platform / Source | Link | Description |
 |---|---|---|
 | **Google Play** | [Google Play Store](https://play.google.com/store/apps/details?id=com.ahsmobilelabs.permissionScanner.opensoucre) | Official Play Store release with automatic updates |
+| **PhonePe Appstore** | [PhonePe Appstore](https://www.phonepeappstore.com/apps/tools/permission-scanner/com.ahsmobilelabs.permissionScanner.opensoucre/?page=details&id=com.ahsmobilelabs.permissionScanner.opensoucre) | Official PhonePe Appstore release |
 | **GitHub Releases** | [GitHub Releases](https://github.com/AHS-Mobile-Labs/Permission_Scanner/releases) | Standalone APK download for sideloading & direct install |
 
 ---
